@@ -1,0 +1,151 @@
+{{define "guide"}}
+<section class="guide-welcome panel" aria-labelledby="guide-start">
+  <span class="action-icon green">{{icon "guide"}}</span>
+  <div><h2 id="guide-start">Baru mulai? Ikuti tiga langkah ini.</h2><p>Jika produk dan stok sudah disiapkan, Anda bisa langsung mencatat penjualan. Angka dalam panduan ini hanya contoh.</p></div>
+  <ol class="guide-start-steps">
+    <li><span>1</span><div><a href="/products/new">Tambahkan produk {{icon "arrow"}}</a><small>Tentukan satuan dan harga jualnya.</small></div></li>
+    <li><span>2</span><div><a href="/stock/action?type=receipt">Isi stok awal {{icon "arrow"}}</a><small>Catat jumlah barang yang tersedia.</small></div></li>
+    <li><span>3</span><div><a href="/sales/new">Catat penjualan {{icon "arrow"}}</a><small>Simpan setelah pembayaran diterima.</small></div></li>
+  </ol>
+</section>
+
+<div class="guide-layout">
+  <nav class="guide-topics panel" aria-label="Topik panduan">
+    <h2>Cari panduan</h2>
+    <a href="#akun">Masuk dan akun</a>
+    <a href="#produk">Produk, satuan, dan harga</a>
+    <a href="#stok-masuk">Stok awal dan barang masuk</a>
+    <a href="#olah">Siapkan produk matang</a>
+    <a href="#penjualan">Catat penjualan</a>
+    <a href="#pengeluaran">Pengeluaran stok</a>
+    <a href="#opname">Cek stok fisik</a>
+    <a href="#pembatalan">Batalkan penjualan</a>
+    <a href="#laporan">Baca laporan</a>
+    <a href="#bantuan">Pertanyaan umum</a>
+  </nav>
+
+  <div class="guide-content">
+    <section id="akun" class="panel guide-section" aria-labelledby="guide-account-title">
+      <div class="guide-section-heading"><span class="action-icon green">{{icon "lock"}}</span><h2 id="guide-account-title">Masuk dan menjaga akun</h2></div>
+      <ol>
+        <li>Masuk menggunakan email dan password dari administrator yang mendaftarkan UMKM Anda.</li>
+        <li>Saat pertama masuk, ganti password sementara melalui <strong>Keamanan akun</strong>. Gunakan minimal 12 karakter, lalu masuk kembali.</li>
+        <li>Periksa nama usaha di menu aplikasi. Data produk, stok, dan penjualan yang Anda lihat adalah milik UMKM tersebut.</li>
+      </ol>
+      <p>Di HP, ketuk tombol menu di kiri atas untuk membuka navigasi. Setelah selesai menggunakan perangkat bersama, pilih <strong>Keluar</strong>.</p>
+      <p class="guide-tip">Lupa password atau tidak bisa masuk? Hubungi administrator pendaftaran UMKM untuk bantuan akun.</p>
+      <a class="text-link" href="/account">Buka Keamanan akun {{icon "arrow"}}</a>
+    </section>
+
+    <section id="produk" class="panel guide-section" aria-labelledby="guide-product-title">
+      <div class="guide-section-heading"><span class="action-icon green">{{icon "leaf"}}</span><h2 id="guide-product-title">Produk, satuan, dan harga jual</h2></div>
+      <p>Buka <strong>Produk → Tambah produk</strong>. Buat produk terpisah untuk varian frozen, matang, atau ukuran pack yang berbeda.</p>
+      <dl class="guide-fields">
+        <div><dt>Nama dan jenis produk</dt><dd>Contoh: Pentol Frozen, jenis <strong>Frozen</strong>. Untuk pentol siap makan, buat produk lain dengan jenis <strong>Matang</strong>.</dd></div>
+        <div><dt>Satuan stok &amp; penjualan</dt><dd>Satuan yang sama dipakai untuk menghitung stok, jumlah terjual, dan harga jual. Pilih sesuai cara barang dijual.</dd></div>
+        <div><dt>Isi pack (pcs)</dt><dd>Jumlah isi satu pack. Jika satu pack berisi 20 pentol, isi <strong>20</strong>. Isi <strong>0</strong> untuk produk yang tidak dijual per pack.</dd></div>
+        <div><dt>Harga jual per satuan (Rp)</dt><dd>Harga untuk <strong>satu satuan yang dipilih</strong>. Satuan pack berarti harga satu pack, satuan pcs berarti harga satu pcs. Ketik angka tanpa titik, misalnya <strong>30000</strong> untuk Rp30.000.</dd></div>
+        <div><dt>Batas stok minimum</dt><dd>Pengingat untuk mengisi stok. Jika satuannya pack dan batasnya 5, pengingat muncul saat stok tersisa <strong>5 pack atau kurang</strong>.</dd></div>
+      </dl>
+      <div class="guide-example"><strong>Contoh: satu pack berisi 20 pcs</strong><p>Pilih satuan <strong>pack</strong>, isi pack <strong>20</strong>, dan harga <strong>30000</strong>. Menjual 2 pack menghasilkan Rp60.000 dan mengurangi stok 2 pack. Harga tidak dibagi 20 secara otomatis.</p></div>
+      <div class="table-responsive"><table class="table app-table guide-unit-table"><caption>Pilihan satuan dan contoh penggunaannya</caption><thead><tr><th scope="col">SATUAN</th><th scope="col">CONTOH PRODUK</th><th scope="col">HARGA YANG DIISI</th></tr></thead><tbody>
+        <tr><th scope="row">pack</th><td>Pentol frozen isi 20</td><td>Harga satu pack</td></tr>
+        <tr><th scope="row">pcs</th><td>Pentol matang satuan</td><td>Harga satu pcs</td></tr>
+        <tr><th scope="row">porsi</th><td>Bakso per mangkuk</td><td>Harga satu porsi</td></tr>
+        <tr><th scope="row">gram</th><td>Produk yang ditimbang</td><td>Harga per gram</td></tr>
+        <tr><th scope="row">tusuk</th><td>Pentol per tusuk</td><td>Harga satu tusuk</td></tr>
+      </tbody></table></div>
+      <p>Jumlah menggunakan angka bulat: misalnya 500 gram, bukan 0,5 kilogram. Untuk satuan gram, pastikan harga yang dimasukkan memang harga <strong>per gram</strong>.</p>
+      <p class="guide-tip">Produk baru dimulai dengan stok 0. Setelah disimpan, catat stok melalui Barang masuk. Jenis, satuan, dan isi pack yang sudah tersimpan tidak dapat diubah; buat produk baru bila variannya berbeda.</p>
+      <a class="text-link" href="/products/new">Tambahkan produk {{icon "arrow"}}</a>
+    </section>
+
+    <section id="stok-masuk" class="panel guide-section" aria-labelledby="guide-receipt-title">
+      <div class="guide-section-heading"><span class="action-icon green">{{icon "in"}}</span><h2 id="guide-receipt-title">Stok awal dan barang masuk</h2></div>
+      <ol>
+        <li>Buka <strong>Stok barang → Barang masuk</strong>, lalu pilih produk.</li>
+        <li>Isi jumlah yang masuk sesuai satuan produk. Untuk 10 pack pentol, masukkan <strong>10</strong>, bukan jumlah pentol di dalamnya.</li>
+        <li>Isi biaya beli per satuan, misalnya biaya satu pack. Untuk stok awal yang biaya belinya tidak diketahui, isi <strong>0</strong>.</li>
+        <li>Tambahkan catatan bila diperlukan, periksa ringkasan perubahan stok, lalu pilih <strong>Simpan pencatatan</strong>.</li>
+      </ol>
+      <p class="guide-example">Stok sebelumnya 3 pack, barang masuk 10 pack → stok menjadi <strong>13 pack</strong>.</p>
+      <p>Barang masuk selalu menambah stok. Untuk memasukkan hasil hitung fisik terbaru, gunakan <a href="#opname">Stok opname</a>.</p>
+      <a class="text-link" href="/stock/action?type=receipt">Catat barang masuk {{icon "arrow"}}</a>
+    </section>
+
+    <section id="olah" class="panel guide-section" aria-labelledby="guide-conversion-title">
+      <div class="guide-section-heading"><span class="action-icon amber">{{icon "cook"}}</span><h2 id="guide-conversion-title">Siapkan produk matang</h2></div>
+      <p>Gunakan saat persediaan frozen diolah menjadi produk matang. Siapkan dahulu kedua produk di menu Produk.</p>
+      <ol>
+        <li>Buka <strong>Stok barang → Siapkan matang</strong>.</li>
+        <li>Pilih produk frozen dan jumlah yang digunakan, misalnya <strong>2 pack</strong>.</li>
+        <li>Pilih produk matang tujuan, lalu masukkan jumlah hasil sebenarnya, misalnya <strong>40 pcs</strong>.</li>
+        <li>Periksa ringkasan, kemudian simpan. Frozen berkurang dan produk matang bertambah dalam satu pencatatan.</li>
+      </ol>
+      <div class="guide-example"><strong>Contoh alur stok</strong><ol><li>Awal: 10 pack frozen, 0 pcs matang.</li><li>Olah 2 pack menjadi 40 pcs → tersisa 8 pack frozen dan 40 pcs matang.</li><li>Jual 10 pcs matang → tersisa 8 pack frozen dan 30 pcs matang.</li></ol></div>
+      <p class="guide-tip">Isi pack tidak otomatis menentukan hasil matang. Masukkan hasil aktual, termasuk bila lebih sedikit. Aplikasi belum menghitung resep atau mengubah pcs menjadi porsi/tusuk secara otomatis.</p>
+      <a class="text-link" href="/stock/action?type=conversion">Siapkan matang {{icon "arrow"}}</a>
+    </section>
+
+    <section id="penjualan" class="panel guide-section" aria-labelledby="guide-sale-title">
+      <div class="guide-section-heading"><span class="action-icon green">{{icon "sale"}}</span><h2 id="guide-sale-title">Mencatat penjualan</h2></div>
+      <ol>
+        <li>Buka <strong>Penjualan → Catat penjualan</strong>. Cari produk, lalu isi jumlah atau gunakan tombol <strong>+</strong> dan <strong>−</strong>.</li>
+        <li>Periksa produk, jumlah, dan total pada <strong>Ringkasan penjualan</strong>. Nama pelanggan boleh dikosongkan.</li>
+        <li>Pilih <strong>Tunai</strong>, <strong>QRIS</strong>, atau <strong>Transfer</strong>. Untuk tunai, isi uang yang benar-benar diterima; kembalian dihitung otomatis.</li>
+        <li>Pastikan pembayaran sudah lunas, lalu pilih <strong>Simpan penjualan</strong>. Setelah halaman detail transaksi tampil, penjualan sudah tercatat dan stok berkurang.</li>
+      </ol>
+      <p class="guide-example">Harga Rp2.000/pcs × 10 pcs = <strong>Rp20.000</strong>. Jika menerima tunai Rp50.000, kembalian <strong>Rp30.000</strong>.</p>
+      <p class="guide-tip">QRIS dan transfer harus Anda cek sendiri pada rekening atau aplikasi pembayaran. Memilih metode tersebut hanya mencatat pembayaran; aplikasi tidak memproses atau memverifikasinya secara otomatis.</p>
+      <p>Stok tidak boleh kurang dari jumlah terjual. Jika stok habis, periksa Barang masuk atau Siapkan matang terlebih dahulu. Penjualan belum lunas atau piutang belum tersedia.</p>
+      <a class="text-link" href="/sales/new">Catat penjualan {{icon "arrow"}}</a>
+    </section>
+
+    <section id="pengeluaran" class="panel guide-section" aria-labelledby="guide-expense-title">
+      <div class="guide-section-heading"><span class="action-icon blue">{{icon "out"}}</span><h2 id="guide-expense-title">Pengeluaran stok di luar penjualan</h2></div>
+      <p>Gunakan untuk pemakaian pribadi, sampel/promosi, barang rusak atau basi, hilang, dan keperluan lainnya.</p>
+      <ol><li>Buka <strong>Stok barang → Pengeluaran stok</strong>.</li><li>Pilih produk, isi jumlah yang keluar, lalu pilih alasannya.</li><li>Isi catatan penjelasan dan simpan setelah memeriksa ringkasan.</li></ol>
+      <p class="guide-example">Stok 30 pcs, dipakai keluarga 3 pcs → tersisa <strong>27 pcs</strong>. Pemakaian ini tidak menambah omzet.</p>
+      <p>Barang yang sudah dikurangi melalui penjualan tidak perlu dicatat lagi sebagai pengeluaran stok.</p>
+      <a class="text-link" href="/stock/action?type=expense">Catat pengeluaran stok {{icon "arrow"}}</a>
+    </section>
+
+    <section id="opname" class="panel guide-section" aria-labelledby="guide-opname-title">
+      <div class="guide-section-heading"><span class="action-icon green">{{icon "check"}}</span><h2 id="guide-opname-title">Stok opname: samakan dengan jumlah fisik</h2></div>
+      <ol><li>Hitung barang yang benar-benar tersedia.</li><li>Buka <strong>Stok barang → Stok opname</strong>, lalu pilih produk.</li><li>Isi <strong>jumlah fisik saat ini</strong>, bukan selisihnya. Jika habis, masukkan <strong>0</strong>.</li><li>Isi catatan tentang hasil pemeriksaan atau penyebab selisih, periksa ringkasan, lalu simpan.</li></ol>
+      <p class="guide-example">Sistem mencatat 30 pcs, tetapi hasil hitung 28 pcs. Masukkan <strong>28</strong>. Sistem mencatat perubahan −2 pcs sehingga stok menjadi 28 pcs.</p>
+      <p>Jika mengetahui barang masuk atau keluar yang belum dicatat, catat aktivitas tersebut lebih dahulu, lalu periksa kembali jumlahnya.</p>
+      <a class="text-link" href="/stock/action?type=opname">Catat stok opname {{icon "arrow"}}</a>
+    </section>
+
+    <section id="pembatalan" class="panel guide-section" aria-labelledby="guide-cancel-title">
+      <div class="guide-section-heading"><span class="action-icon amber">{{icon "back"}}</span><h2 id="guide-cancel-title">Membatalkan penjualan</h2></div>
+      <p>Gunakan untuk transaksi salah atau pembatalan ketika <strong>semua barang tersedia kembali dan layak dikembalikan ke stok</strong>.</p>
+      <ol><li>Buka <strong>Penjualan</strong>, pilih tanggal yang sesuai, lalu buka nomor transaksi.</li><li>Buka <strong>Batalkan transaksi</strong>, isi alasan, dan pastikan seluruh barang dapat dikembalikan ke stok.</li><li>Centang konfirmasi barang, lalu pilih <strong>Batalkan &amp; kembalikan stok</strong> dan konfirmasikan.</li></ol>
+      <p>Seluruh stok transaksi akan dikembalikan dan nilai transaksi dikeluarkan dari omzet. Catatan transaksi tetap tersedia dengan status Dibatalkan.</p>
+      <p class="guide-tip">Pembatalan berlaku untuk seluruh transaksi. Retur sebagian dan pengembalian uang otomatis belum tersedia. Jika uang perlu dikembalikan, selesaikan langsung dengan pelanggan. Jangan gunakan pembatalan untuk barang yang sudah dikonsumsi atau tidak bisa dikembalikan ke stok.</p>
+      <a class="text-link" href="/sales">Buka riwayat penjualan {{icon "arrow"}}</a>
+    </section>
+
+    <section id="laporan" class="panel guide-section" aria-labelledby="guide-report-title">
+      <div class="guide-section-heading"><span class="action-icon green">{{icon "chart"}}</span><h2 id="guide-report-title">Membaca laporan usaha</h2></div>
+      <ol><li>Buka <strong>Laporan</strong>, pilih Dari tanggal dan Sampai tanggal, lalu tekan <strong>Tampilkan</strong>.</li><li>Periksa total omzet, transaksi selesai/dibatalkan, penjualan per hari, serta produk dengan omzet terbesar.</li><li>Pilih <strong>Unduh CSV</strong> bila ingin membuka rincian penjualan di aplikasi spreadsheet.</li></ol>
+      <p>Tanggal penjualan mengikuti <strong>Waktu Indonesia Barat (WIB)</strong>. Transaksi dibatalkan tidak masuk omzet. Angka stok menipis menunjukkan kondisi stok saat ini.</p>
+      <p class="guide-tip"><strong>Omzet adalah nilai penjualan, bukan laba.</strong> Laporan belum menghitung laba atau harga pokok penjualan (HPP). Biaya beli yang Anda masukkan dapat dilihat pada riwayat stok.</p>
+      <a class="text-link" href="/reports">Lihat laporan {{icon "arrow"}}</a>
+    </section>
+
+    <section id="bantuan" class="panel guide-section guide-faq" aria-labelledby="guide-faq-title">
+      <div class="guide-section-heading"><span class="action-icon green">{{icon "guide"}}</span><h2 id="guide-faq-title">Pertanyaan yang sering muncul</h2></div>
+      <details><summary>Produk sudah dibuat, mengapa stoknya masih 0?</summary><p>Produk baru belum memiliki stok. Gunakan Barang masuk untuk stok awal/pembelian, atau Siapkan matang untuk hasil olahan frozen. Jika stok sudah disiapkan, cukup lanjutkan aktivitas berikutnya tanpa memasukkannya lagi.</p></details>
+      <details><summary>Bagaimana menjual produk yang sama dalam pack dan pcs?</summary><p>Buat dua produk dengan satuan masing-masing. Untuk frozen yang diolah menjadi matang, pindahkan stok melalui Siapkan matang. Memilih satuan atau mengisi isi pack tidak otomatis memindahkan stok antarproduk. Buka pack untuk dijual eceran tanpa pengolahan belum memiliki alur khusus.</p></details>
+      <details><summary>Harga produk berubah. Apakah transaksi lama ikut berubah?</summary><p>Tidak. Ubah harga melalui Produk → Ubah. Transaksi yang sudah disimpan tetap memakai harga pada saat penjualan tersebut dicatat.</p></details>
+      <details><summary>Bagaimana jika produk sudah tidak dijual?</summary><p>Buka Produk → Ubah, hilangkan centang Produk aktif dan dapat dijual, lalu simpan. Riwayat pencatatan tetap tersedia.</p></details>
+      <details><summary>Penjualan ditolak karena stok kurang. Apa yang perlu diperiksa?</summary><p>Periksa produk dan satuannya, lalu cocokkan dengan barang yang tersedia. Catat barang masuk atau pengolahan yang memang belum dicatat. Jika jumlah fisik berbeda setelah diperiksa, gunakan Stok opname.</p></details>
+      <details><summary>Saya ragu apakah pencatatan tadi berhasil tersimpan.</summary><p>Periksa riwayat Penjualan atau Riwayat pergerakan stok terlebih dahulu. Jika catatan sudah ada, jangan membuat pencatatan yang sama lagi. Jika muncul pesan kesalahan, perbaiki kolom yang ditunjukkan sebelum mencoba kembali.</p></details>
+      <details><summary>Di mana saya bisa meminta bantuan akun?</summary><p>Hubungi administrator yang mendaftarkan UMKM Anda jika lupa password atau akses dinonaktifkan. Untuk mengubah password sendiri, buka Keamanan akun. Setelah perubahan password, semua sesi akan keluar dan Anda perlu masuk kembali.</p></details>
+      <a class="text-link guide-back-top" href="#guide-start">Kembali ke langkah awal {{icon "arrow"}}</a>
+    </section>
+  </div>
+</div>
+{{end}}

@@ -5,6 +5,7 @@ import "html/template"
 func icon(name string) template.HTML {
 	paths := map[string]string{
 		"home":   `<path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z"/>`,
+		"guide":  `<path d="M12 5v16M3 3h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5v16h-5a4 4 0 0 0-4 2 4 4 0 0 0-4-2H3V3Z"/>`,
 		"sale":   `<path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3Z"/><path d="M9 8h6M9 12h6M9 16h3"/>`,
 		"stock":  `<path d="m12 3 9 5-9 5-9-5 9-5ZM3 8v9l9 5 9-5V8M12 13v9M7.5 5.5l9 5"/>`,
 		"chart":  `<path d="M4 3v17h17M8 15v-4m5 4V7m5 8V4"/>`,

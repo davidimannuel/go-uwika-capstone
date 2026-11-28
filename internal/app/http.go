@@ -89,6 +89,7 @@ func (a *App) Handler() http.Handler {
 	m.HandleFunc("POST /admin/tenants/{id}/toggle", a.require("superadmin", a.toggle))
 	m.HandleFunc("POST /admin/tenants/{id}/password", a.require("superadmin", a.resetPassword))
 	m.HandleFunc("GET /dashboard", a.require("owner", a.dashboard))
+	m.HandleFunc("GET /guide", a.require("owner", a.guide))
 	m.HandleFunc("GET /products", a.require("owner", a.products))
 	m.HandleFunc("GET /stock", a.require("owner", a.stock))
 	m.HandleFunc("GET /sales", a.require("owner", a.sales))
@@ -185,6 +186,9 @@ func dateRange(r *http.Request) (time.Time, time.Time, error) {
 		return from, end, invalid("Pilih rentang tanggal berurutan, maksimal satu tahun.")
 	}
 	return from, end, nil
+}
+func (a *App) guide(w http.ResponseWriter, r *http.Request, u User) {
+	a.render(w, r, Data{Page: "guide", Title: "Panduan penggunaan", Subtitle: "Langkah sederhana untuk mencatat usaha sehari-hari.", User: u})
 }
 func (a *App) dashboard(w http.ResponseWriter, r *http.Request, u User) {
 	now := time.Now().In(Jakarta)

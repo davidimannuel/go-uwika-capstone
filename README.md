@@ -6,8 +6,15 @@ Aplikasi operasional UMKM untuk capstone: satu deployment, banyak UMKM, satu aku
 
 - Super admin: pendaftaran UMKM, aktivasi akses, dan reset password pengelola. Tidak memiliki akses ke data bisnis UMKM.
 - Pengelola: produk dan varian pack, stok awal / barang masuk, pengolahan frozen → matang dengan hasil aktual, penjualan lunas tunai / QRIS / transfer, pembatalan dengan pengembalian seluruh barang, pengeluaran stok, stok opname, serta riwayat stok.
+- Panduan penggunaan di menu aplikasi (`/guide`), mencakup produk/satuan/harga, stok, pengolahan, penjualan, pembatalan, laporan, dan pertanyaan umum.
 - Laporan omzet, transaksi, produk dengan omzet terbesar, dan ekspor CSV berdasarkan tanggal WIB.
 - Session di PostgreSQL, password bcrypt, CSRF, pembatasan percobaan login, transaksi atomik dan pencegahan submit ganda.
+
+## Panduan untuk pengelola UMKM
+
+Setelah masuk sebagai pengelola, buka **Panduan penggunaan** di menu aplikasi atau kunjungi `/guide`. Panduan tersedia di dalam aplikasi dengan navigasi topik dan pertanyaan umum. Tautan bantuan di bagian bawah halaman produk, stok, penjualan, akun, dan laporan langsung menuju topik yang sesuai.
+
+Materi panduan disimpan di `internal/app/templates/guide.html`, mencakup contoh harga per satuan, stok awal, pengolahan frozen menjadi matang, penjualan lunas, pemakaian pribadi, stok opname, pembatalan, laporan, dan pertanyaan umum. Mengubah isi panduan memerlukan build ulang aplikasi karena template ditanamkan ke binary Go.
 
 ## Menjalankan dengan Docker Compose
 
