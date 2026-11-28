@@ -85,7 +85,6 @@ func (a *App) Handler() http.Handler {
 		m.HandleFunc(method+" /products/{id}/edit", a.require("owner", a.productForm))
 		m.HandleFunc(method+" /stock/action", a.require("owner", a.stockAction))
 		m.HandleFunc(method+" /sales/new", a.require("owner", a.saleForm))
-		m.HandleFunc(method+" /testing", a.require("owner", a.testing))
 	}
 	m.HandleFunc("POST /admin/tenants/{id}/toggle", a.require("superadmin", a.toggle))
 	m.HandleFunc("POST /admin/tenants/{id}/password", a.require("superadmin", a.resetPassword))
@@ -120,7 +119,7 @@ func (a *App) render(w http.ResponseWriter, r *http.Request, d Data) {
 		d.Form = url.Values{}
 	}
 	if d.Success == "" {
-		d.Success = map[string]string{"saved": "Data berhasil disimpan.", "sale": "Penjualan berhasil dicatat.", "cancel": "Transaksi dibatalkan dan stok dikembalikan.", "password": "Password diperbarui. Silakan masuk kembali.", "reset": "Data uji coba berhasil direset.", "seed": "Data contoh berhasil ditambahkan."}[r.URL.Query().Get("ok")]
+		d.Success = map[string]string{"saved": "Data berhasil disimpan.", "sale": "Penjualan berhasil dicatat.", "cancel": "Transaksi dibatalkan dan stok dikembalikan.", "password": "Password diperbarui. Silakan masuk kembali."}[r.URL.Query().Get("ok")]
 	}
 	var b bytes.Buffer
 	if e := a.templates.ExecuteTemplate(&b, "layout", d); e != nil {
@@ -217,7 +216,7 @@ func (a *App) admin(w http.ResponseWriter, r *http.Request, u User) {
 		return
 	}
 	if r.Method == "POST" {
-		if e = a.Store.Register(r.Context(), r.FormValue("name"), r.FormValue("mode"), r.FormValue("owner"), r.FormValue("email"), r.FormValue("password")); e != nil {
+		if e = a.Store.Register(r.Context(), r.FormValue("name"), r.FormValue("owner"), r.FormValue("email"), r.FormValue("password")); e != nil {
 			a.formError(w, r, d, e)
 			return
 		}
@@ -516,24 +515,4 @@ func (a *App) export(w http.ResponseWriter, r *http.Request, u User) {
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 	w.Header().Set("Content-Disposition", `attachment; filename="penjualan.csv"`)
 	w.Write(b.Bytes())
-}
-func (a *App) testing(w http.ResponseWriter, r *http.Request, u User) {
-	if u.Mode != "testing" {
-		http.Error(w, "Fitur ini hanya tersedia untuk UMKM uji coba.", 403)
-		return
-	}
-	d := Data{Page: "testing", Title: "Ruang uji coba", Subtitle: "Coba alur usaha dengan data terpisah dari UMKM operasional.", User: u}
-	if r.Method == "POST" {
-		if e := a.Store.TestData(r.Context(), u.TenantID, r.FormValue("key"), r.FormValue("action"), r.FormValue("confirmation")); e != nil {
-			a.formError(w, r, d, e)
-			return
-		}
-		code := "seed"
-		if r.FormValue("action") == "reset" {
-			code = "reset"
-		}
-		redirect(w, r, "/testing", code)
-		return
-	}
-	a.render(w, r, d)
 }

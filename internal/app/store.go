@@ -51,7 +51,7 @@ func (s *Store) Bootstrap(ctx context.Context, email, password string) error {
 	return e
 }
 func (s *Store) Tenants(ctx context.Context) ([]Tenant, error) {
-	rows, e := s.DB.QueryContext(ctx, `SELECT t.id,t.name,t.mode,t.active,t.created_at,u.email,u.name FROM tenants t JOIN users u ON u.tenant_id=t.id ORDER BY t.id DESC`)
+	rows, e := s.DB.QueryContext(ctx, `SELECT t.id,t.name,t.active,t.created_at,u.email,u.name FROM tenants t JOIN users u ON u.tenant_id=t.id ORDER BY t.id DESC`)
 	if e != nil {
 		return nil, e
 	}
@@ -59,22 +59,19 @@ func (s *Store) Tenants(ctx context.Context) ([]Tenant, error) {
 	out := []Tenant{}
 	for rows.Next() {
 		var t Tenant
-		if e = rows.Scan(&t.ID, &t.Name, &t.Mode, &t.Active, &t.Created, &t.Email, &t.Owner); e != nil {
+		if e = rows.Scan(&t.ID, &t.Name, &t.Active, &t.Created, &t.Email, &t.Owner); e != nil {
 			return nil, e
 		}
 		out = append(out, t)
 	}
 	return out, rows.Err()
 }
-func (s *Store) Register(ctx context.Context, name, mode, owner, email, password string) error {
+func (s *Store) Register(ctx context.Context, name, owner, email, password string) error {
 	name = strings.TrimSpace(name)
 	owner = strings.TrimSpace(owner)
 	email = strings.ToLower(strings.TrimSpace(email))
 	if len([]rune(name)) < 2 || len([]rune(name)) > 120 || len(owner) < 2 || len(owner) > 120 || len(email) > 254 || !strings.Contains(email, "@") {
 		return invalid("Lengkapi nama UMKM, nama pengelola, dan email yang benar.")
-	}
-	if mode != "testing" && mode != "live" {
-		return invalid("Pilih jenis UMKM.")
 	}
 	if len(password) < 12 || len(password) > 72 {
 		return invalid("Password awal harus 12–72 byte.")
@@ -89,7 +86,7 @@ func (s *Store) Register(ctx context.Context, name, mode, owner, email, password
 	}
 	defer tx.Rollback()
 	var id int64
-	if e = tx.QueryRowContext(ctx, `INSERT INTO tenants(name,mode) VALUES($1,$2) RETURNING id`, name, mode).Scan(&id); e != nil {
+	if e = tx.QueryRowContext(ctx, `INSERT INTO tenants(name) VALUES($1) RETURNING id`, name).Scan(&id); e != nil {
 		return cleanDBError(e)
 	}
 	if _, e = tx.ExecContext(ctx, `INSERT INTO users(tenant_id,name,email,password_hash,role) VALUES($1,$2,$3,$4,'owner')`, id, owner, email, string(h)); e != nil {
@@ -186,7 +183,7 @@ func (s *Store) operation(ctx context.Context, tenant int64, key, kind, note str
 	if !errors.Is(e, sql.ErrNoRows) {
 		return e
 	}
-	// Serializing a tenant's mutations also makes stock opname and testing reset safe.
+	// Serializing a tenant's mutations keeps stock opname and stock writes consistent.
 	var active bool
 	if e = tx.QueryRowContext(ctx, `SELECT active FROM tenants WHERE id=$1 FOR UPDATE`, tenant).Scan(&active); e != nil {
 		return e

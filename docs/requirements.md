@@ -6,7 +6,9 @@ Super admin hanya mengelola daftar UMKM dan kredensial pengelola. Tidak ada akse
 
 Identitas UMKM diambil dari session pengguna; tidak menerima `tenant_id` dari input pengguna. Seluruh query bisnis dibatasi tenant. Foreign key komposit memastikan produk, detail penjualan, dan riwayat stok tidak dapat merujuk data tenant lain. Ini adalah pemisahan logis aplikasi dalam satu database, bukan database fisik terpisah atau PostgreSQL RLS.
 
-Jenis UMKM ditetapkan saat pendaftaran: `live` (operasional) atau `testing` (uji coba). Jenis bersifat tetap. Pengelola testing memiliki fitur data contoh dan reset dengan pengetikan nama UMKM; server memeriksa mode di dalam transaksi. Reset tidak tersedia untuk data operasional maupun super admin.
+Semua UMKM memakai satu alur tanpa jenis testing/operasional. Admin menentukan sendiri tujuan penggunaan setiap UMKM. Pendaftaran hanya membutuhkan nama usaha dan akun pengelola. Tidak ada banner testing, menu seed, atau reset data di aplikasi.
+
+Data dummy dapat disiapkan oleh pengelola deployment melalui CLI `seed-demo` untuk UMKM yang ditentukan dengan ID dan konfirmasi nama. Perintah hanya berjalan ketika produk masih kosong. Hak akses web super admin tetap terbatas pada pendaftaran dan akun. Migrasi 002 menghapus kolom klasifikasi lama tanpa menghapus akun, produk, stok, transaksi, atau session.
 
 ## Produk dan persediaan
 
@@ -36,4 +38,4 @@ MVP membutuhkan internet. Belum ada offline sync, multi-cabang, piutang, diskon,
 
 Riwayat stok menampilkan 150 pergerakan terakhir. Daftar penjualan menampilkan 500 transaksi terakhir pada periode terpilih. Ekspor CSV memuat semua transaksi periode itu. Laporan harian dan total memakai seluruh transaksi, bukan hanya batas tampilan.
 
-Satu deployment berarti versi aplikasi, downtime, database, dan backup dipakai bersama. Perubahan kode dan migrasi diuji lokal terlebih dahulu; UMKM testing tidak menggantikan database khusus integration test.
+Satu deployment berarti versi aplikasi, downtime, database, dan backup dipakai bersama. Perubahan kode dan migrasi diuji lokal terlebih dahulu; UMKM yang dipakai untuk percobaan tetap terisolasi lewat tenant_id; integration test menggunakan database khusus `_test`.

@@ -64,9 +64,9 @@ func testStore(t *testing.T) *Store {
 	}
 	return &Store{db}
 }
-func tenant(t *testing.T, s *Store, name, mode string) int64 {
+func tenant(t *testing.T, s *Store, name string) int64 {
 	t.Helper()
-	if e := s.Register(context.Background(), name, mode, "Pengelola "+name, strings.ToLower(strings.ReplaceAll(name, " ", ""))+"@example.test", "password-test-1234"); e != nil {
+	if e := s.Register(context.Background(), name, "Pengelola "+name, strings.ToLower(strings.ReplaceAll(name, " ", ""))+"@example.test", "password-test-1234"); e != nil {
 		t.Fatal(e)
 	}
 	var id int64
@@ -124,7 +124,7 @@ func assertInput(t *testing.T, e error) {
 func TestOperationalFlow(t *testing.T) {
 	s := testStore(t)
 	ctx := context.Background()
-	tid := tenant(t, s, "Nurasa", "live")
+	tid := tenant(t, s, "Nurasa")
 	f := product(t, s, tid, "Pentol isi 25", "frozen", "pack", 32000)
 	c := product(t, s, tid, "Pentol Matang", "cooked", "pcs", 2000)
 	addStock(t, s, tid, f, 10)
@@ -184,8 +184,8 @@ func TestOperationalFlow(t *testing.T) {
 func TestTenantIsolationAndRollback(t *testing.T) {
 	s := testStore(t)
 	ctx := context.Background()
-	a := tenant(t, s, "Usaha A", "live")
-	b := tenant(t, s, "Usaha B", "live")
+	a := tenant(t, s, "Usaha A")
+	b := tenant(t, s, "Usaha B")
 	pa := product(t, s, a, "Frozen A", "frozen", "pack", 10000)
 	pb := product(t, s, b, "Matang B", "cooked", "pcs", 2000)
 	addStock(t, s, a, pa, 10)
@@ -227,7 +227,7 @@ func TestTenantIsolationAndRollback(t *testing.T) {
 
 func TestConcurrentSalesAndIdempotency(t *testing.T) {
 	s := testStore(t)
-	tid := tenant(t, s, "Concurrent", "live")
+	tid := tenant(t, s, "Concurrent")
 	p := product(t, s, tid, "Pentol", "cooked", "pcs", 2000)
 	addStock(t, s, tid, p, 5)
 	var mu sync.Mutex
@@ -272,32 +272,86 @@ func TestConcurrentSalesAndIdempotency(t *testing.T) {
 	}
 }
 
-func TestTestingDataGuard(t *testing.T) {
+func TestSeedPreparationGuard(t *testing.T) {
 	s := testStore(t)
 	ctx := context.Background()
-	live := tenant(t, s, "Nurasa Live", "live")
-	test := tenant(t, s, "Nurasa Test", "testing")
-	p := product(t, s, live, "Barang asli", "frozen", "pack", 13000)
-	addStock(t, s, live, p, 15)
-	assertInput(t, s.TestData(ctx, live, token(), "seed", ""))
-	assertInput(t, s.TestData(ctx, live, token(), "reset", "Nurasa Live"))
-	if e := s.TestData(ctx, test, token(), "seed", ""); e != nil {
+	prepared := tenant(t, s, "Nurasa Siap")
+	empty := tenant(t, s, "Nurasa Contoh")
+	p := product(t, s, prepared, "Barang tersedia", "frozen", "pack", 13000)
+	addStock(t, s, prepared, p, 15)
+	assertInput(t, s.SeedDemo(ctx, prepared, "Nurasa Siap"))
+	assertInput(t, s.SeedDemo(ctx, empty, "Nama berbeda"))
+	if e := s.SeedDemo(ctx, empty, "Nurasa Contoh"); e != nil {
 		t.Fatal(e)
 	}
-	ps, _ := s.Products(ctx, test)
-	if len(ps) != 6 {
-		t.Fatal("seed products missing")
+	ps, e := s.Products(ctx, empty)
+	if e != nil || len(ps) != 6 {
+		t.Fatalf("initial products: %d %v", len(ps), e)
 	}
-	assertInput(t, s.TestData(ctx, test, token(), "seed", ""))
-	assertInput(t, s.TestData(ctx, test, token(), "reset", "Salah nama"))
-	if e := s.TestData(ctx, test, token(), "reset", "Nurasa Test"); e != nil {
+	assertInput(t, s.SeedDemo(ctx, empty, "Nurasa Contoh"))
+	assertStock(t, s, prepared, p.ID, 15)
+	movements, e := s.Movements(ctx, empty)
+	if e != nil || len(movements) != 6 {
+		t.Fatalf("opening ledger: %d %v", len(movements), e)
+	}
+	for _, m := range movements {
+		if operationName(m.Kind) != "Stok awal" || m.Note != "Persediaan awal" {
+			t.Fatal("initial data should use ordinary stock labels")
+		}
+	}
+}
+
+func TestMigrationPreservesExistingUMKM(t *testing.T) {
+	s := testStore(t)
+	ctx := context.Background()
+	first := tenant(t, s, "Usaha Pertama")
+	second := tenant(t, s, "Usaha Kedua")
+	p := product(t, s, first, "Produk tersimpan", "cooked", "pcs", 2000)
+	addStock(t, s, first, p, 10)
+	if e := s.Sell(ctx, first, token(), "Pelanggan", "qris", 0, []SaleItem{{ProductID: p.ID, Quantity: 2}}); e != nil {
 		t.Fatal(e)
 	}
-	ps, _ = s.Products(ctx, test)
-	if len(ps) != 0 {
-		t.Fatal("reset did not clear test tenant")
+	cookie, _ := session(t, s, first, false)
+	// Reconstruct the previous tenant metadata, then apply only the new migration.
+	if _, e := s.DB.Exec(`ALTER TABLE tenants ADD COLUMN mode text NOT NULL DEFAULT 'live' CHECK (mode IN ('testing','live'))`); e != nil {
+		t.Fatal(e)
 	}
-	assertStock(t, s, live, p.ID, 15)
+	if _, e := s.DB.Exec(`UPDATE tenants SET mode='testing' WHERE id=$1`, first); e != nil {
+		t.Fatal(e)
+	}
+	if _, e := s.DB.Exec(`DELETE FROM schema_migrations WHERE name='002_unify_umkm_flow.sql'`); e != nil {
+		t.Fatal(e)
+	}
+	if e := migrations.Run(ctx, s.DB); e != nil {
+		t.Fatal(e)
+	}
+	if e := migrations.Run(ctx, s.DB); e != nil {
+		t.Fatalf("migration should be repeatable: %v", e)
+	}
+	var hasMode bool
+	if e := s.DB.QueryRow(`SELECT EXISTS(SELECT FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='tenants' AND column_name='mode')`).Scan(&hasMode); e != nil || hasMode {
+		t.Fatalf("legacy classification still present: %v", e)
+	}
+	list, e := s.Tenants(ctx)
+	if e != nil || len(list) != 2 {
+		t.Fatalf("tenant data changed: %v %v", list, e)
+	}
+	assertStock(t, s, first, p.ID, 8)
+	stats, e := s.Stats(ctx, first, time.Now().Add(-time.Hour), time.Now().Add(time.Hour))
+	if e != nil || stats.Count != 1 || stats.Revenue != 4000 {
+		t.Fatalf("sales changed during migration: %+v %v", stats, e)
+	}
+	ps, e := s.Products(ctx, second)
+	if e != nil || len(ps) != 0 {
+		t.Fatal("tenant isolation changed")
+	}
+	a, e := New(s.DB, false)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if w := request(a.Handler(), "GET", "/dashboard", nil, cookie); w.Code != 200 {
+		t.Fatalf("existing session invalid after migration: %d", w.Code)
+	}
 }
 
 func session(t *testing.T, s *Store, tid int64, super bool) (*http.Cookie, string) {
@@ -341,9 +395,9 @@ func TestHTTPRolesFormsAndSessions(t *testing.T) {
 	if e := s.Bootstrap(context.Background(), "admin@example.test", "superadmin-test-123"); e != nil {
 		t.Fatal(e)
 	}
-	tid := tenant(t, s, "HTTP Test", "testing")
-	live := tenant(t, s, "HTTP Live", "live")
-	if e := s.TestData(context.Background(), tid, token(), "seed", ""); e != nil {
+	tid := tenant(t, s, "HTTP Test")
+	other := tenant(t, s, "HTTP Other")
+	if e := s.SeedDemo(context.Background(), tid, "HTTP Test"); e != nil {
 		t.Fatal(e)
 	}
 	a, e := New(s.DB, false)
@@ -353,7 +407,7 @@ func TestHTTPRolesFormsAndSessions(t *testing.T) {
 	h := a.Handler()
 	owner, csrf := session(t, s, tid, false)
 	super, adminCSRF := session(t, s, 0, true)
-	for _, path := range []string{"/dashboard", "/products", "/products/new", "/stock", "/stock/action?type=receipt", "/stock/action?type=conversion", "/stock/action?type=expense", "/stock/action?type=opname", "/sales", "/sales/new", "/reports", "/reports/export", "/account", "/testing"} {
+	for _, path := range []string{"/dashboard", "/products", "/products/new", "/stock", "/stock/action?type=receipt", "/stock/action?type=conversion", "/stock/action?type=expense", "/stock/action?type=opname", "/sales", "/sales/new", "/reports", "/reports/export", "/account"} {
 		t.Run(path, func(t *testing.T) {
 			w := request(h, "GET", path, nil, owner)
 			if w.Code != 200 {
@@ -361,7 +415,7 @@ func TestHTTPRolesFormsAndSessions(t *testing.T) {
 			}
 		})
 	}
-	for _, path := range []string{"/dashboard", "/products", "/stock", "/sales", "/reports", "/testing"} {
+	for _, path := range []string{"/dashboard", "/products", "/stock", "/sales", "/reports"} {
 		if w := request(h, "GET", path, nil, super); w.Code != 403 {
 			t.Fatalf("superadmin accessed business route %s: %d", path, w.Code)
 		}
@@ -371,6 +425,14 @@ func TestHTTPRolesFormsAndSessions(t *testing.T) {
 	}
 	if w := request(h, "GET", "/admin", nil, super); w.Code != 200 {
 		t.Fatalf("admin render failed: %s", w.Body.String())
+	}
+	registration := url.Values{"csrf": {adminCSRF}, "name": {"UMKM Tanpa Jenis"}, "owner": {"Pengelola Baru"}, "email": {"baru@example.test"}, "password": {"password-baru-1234"}}
+	if w := request(h, "POST", "/admin", registration, super); w.Code != 303 {
+		t.Fatalf("registration without classification failed: %d %s", w.Code, w.Body.String())
+	}
+	var registered int
+	if e := s.DB.QueryRow(`SELECT count(*) FROM tenants t JOIN users u ON u.tenant_id=t.id WHERE t.name=$1 AND u.email=$2`, "UMKM Tanpa Jenis", "baru@example.test").Scan(&registered); e != nil || registered != 1 {
+		t.Fatalf("registration did not create tenant and owner: %d %v", registered, e)
 	}
 	if w := request(h, "POST", "/stock/action", url.Values{"type": {"receipt"}, "product_id": {"1"}, "quantity": {"1"}, "key": {token()}}, owner); w.Code != 403 {
 		t.Fatal("missing CSRF accepted")
@@ -391,12 +453,29 @@ func TestHTTPRolesFormsAndSessions(t *testing.T) {
 	if w := request(h, "POST", "/stock/action", bad, owner); w.Code != 422 || !strings.Contains(w.Body.String(), "Tetap ada saat gagal") {
 		t.Fatalf("form values lost: %d %s", w.Code, w.Body.String())
 	}
-	// Live tenant never has access to reset endpoints, even with valid session / CSRF.
-	liveCookie, liveCSRF := session(t, s, live, false)
-	w := request(h, "POST", "/testing", url.Values{"csrf": {liveCSRF}, "key": {token()}, "action": {"reset"}, "confirmation": {"HTTP Live"}}, liveCookie)
-	if w.Code != 403 {
-		t.Fatal("live tenant accessed testing reset")
+	// Removed seed/reset routes are unavailable to every account, including a crafted request.
+	otherCookie, otherCSRF := session(t, s, other, false)
+	for _, cookie := range []*http.Cookie{owner, super, otherCookie} {
+		for _, method := range []string{"GET", "POST"} {
+			if w := request(h, method, "/testing", url.Values{"csrf": {otherCSRF}, "action": {"reset"}}, cookie); w.Code != 404 {
+				t.Fatalf("retired route still reachable: %s %d", method, w.Code)
+			}
+		}
 	}
+	for _, cookie := range []*http.Cookie{owner, super, otherCookie} {
+		path := "/dashboard"
+		if cookie == super {
+			path = "/admin"
+		}
+		body := request(h, "GET", path, nil, cookie).Body.String()
+		for _, forbidden := range []string{"Mode uji coba", "Ruang uji coba", "UMKM operasional", "Jenis UMKM", "name=\"mode\"", "Isi data contoh"} {
+			if strings.Contains(body, forbidden) {
+				t.Fatalf("technical classification leaked to UI: %s", forbidden)
+			}
+		}
+	}
+	var w *httptest.ResponseRecorder
+
 	// Disabling access immediately invalidates the existing database-backed session.
 	w = request(h, "POST", fmt.Sprintf("/admin/tenants/%d/toggle", tid), url.Values{"csrf": {adminCSRF}}, super)
 	if w.Code != 303 {
@@ -409,7 +488,7 @@ func TestHTTPRolesFormsAndSessions(t *testing.T) {
 
 func TestLoginAndPasswordLifecycle(t *testing.T) {
 	s := testStore(t)
-	tid := tenant(t, s, "Login User", "live")
+	tid := tenant(t, s, "Login User")
 	a, _ := New(s.DB, false)
 	h := a.Handler()
 	w := request(h, "GET", "/login", nil)

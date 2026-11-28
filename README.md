@@ -4,10 +4,9 @@ Aplikasi operasional UMKM untuk capstone: satu deployment, banyak UMKM, satu aku
 
 ## Fitur MVP
 
-- Super admin: pendaftaran UMKM operasional / uji coba, aktivasi akses, dan reset password pengelola. Tidak memiliki akses ke data bisnis UMKM.
+- Super admin: pendaftaran UMKM, aktivasi akses, dan reset password pengelola. Tidak memiliki akses ke data bisnis UMKM.
 - Pengelola: produk dan varian pack, stok awal / barang masuk, pengolahan frozen → matang dengan hasil aktual, penjualan lunas tunai / QRIS / transfer, pembatalan dengan pengembalian seluruh barang, pengeluaran stok, stok opname, serta riwayat stok.
 - Laporan omzet, transaksi, produk dengan omzet terbesar, dan ekspor CSV berdasarkan tanggal WIB.
-- UMKM testing: penanda mode, data contoh, serta reset yang hanya dapat menghapus data tenant tersebut.
 - Session di PostgreSQL, password bcrypt, CSRF, pembatasan percobaan login, transaksi atomik dan pencegahan submit ganda.
 
 ## Menjalankan dengan Docker Compose
@@ -25,7 +24,7 @@ Buka <http://localhost:8080>, masuk menggunakan akun super admin dari `.env`, da
 
 Port lokal dapat diganti melalui `APP_PORT` di `.env`, misalnya `APP_PORT=18080` lalu buka <http://localhost:18080>.
 
-Gunakan UMKM **Uji coba** untuk mengisi data contoh dari menu **Ruang uji coba**. UMKM **Operasional** dimulai dengan data kosong. Jenis UMKM tidak dapat diubah setelah pendaftaran.
+Semua UMKM memakai alur yang sama. Admin menentukan sendiri UMKM yang dipakai untuk percobaan atau kegiatan usaha; aplikasi tidak menampilkan jenis atau mode testing. Data tiap UMKM tetap terpisah.
 
 Compose menjalankan database → migrasi → bootstrap admin → aplikasi. Bootstrap hanya membuat super admin pertama; mengganti `.env` tidak mereset password akun yang sudah ada.
 
@@ -67,13 +66,24 @@ podman compose stop
 podman compose start
 ```
 
-Untuk membangun ulang setelah perubahan source, gunakan `podman compose up -d --build`. Data database tersimpan pada named volume dan tetap tersedia saat container diperbarui. Script backup / restore saat ini memakai perintah `docker compose`; untuk Podman, ganti pemanggilannya menjadi `podman compose` sebelum digunakan.
+Untuk membangun ulang setelah perubahan source, jalankan `podman compose build`, `podman compose stop app`, lalu `podman compose up -d --force-recreate migrate bootstrap app`. Menghentikan aplikasi lebih dahulu diperlukan bila migrasi menghapus kolom yang masih dipakai versi lama. Data database tersimpan pada named volume dan tetap tersedia saat container diperbarui. Script backup / restore saat ini memakai perintah `docker compose`; untuk Podman, ganti pemanggilannya menjadi `podman compose` sebelum digunakan.
 
 ### Jika build Podman mengalami error DNS Alpine
 
 Pesan `Executing external compose provider` merupakan informasi tentang provider yang dipakai. Error `DNS: transient error` saat mengambil `APKINDEX.tar.gz` berarti indeks paket tidak dapat diakses; pesan lanjutan `no such package` tidak menunjukkan bahwa nama paketnya salah.
 
 Runtime image proyek ini menyalin CA bundle dari image builder, sementara zona waktu ditanamkan melalui `time/tzdata` dalam binary Go. Tahap runtime tidak membutuhkan `apk add`. Setelah memperbarui source, jalankan kembali `podman compose up -d --build`. Build pertama tetap memerlukan koneksi untuk mengunduh image dan dependensi Go; perbaikan ini menghilangkan kebutuhan akses repository APK pada tahap runtime.
+
+## Menyiapkan data awal (opsional, melalui deployment)
+
+Super admin mendaftarkan UMKM dan akun pengelola seperti biasa. Untuk mengisi data dummy sebelum akun digunakan, pengelola deployment dapat menjalankan perintah berikut dengan ID yang tampil pada daftar UMKM dan nama yang persis sama:
+
+```sh
+podman compose run --rm --no-deps app seed-demo --tenant-id=1 --confirm-name='Nama UMKM'
+# Docker: ganti podman compose dengan docker compose.
+```
+
+Perintah ini menambahkan enam produk beserta stok awal hanya jika UMKM tujuan belum memiliki produk. Harga dan jumlah adalah ilustrasi yang perlu disesuaikan. Tidak ada menu seed/reset pada akun pengelola ataupun panel super admin; akses perintah membutuhkan akses server/database. Data awal tampil sebagai produk dan persediaan biasa. Tidak ada data yang dibuat otomatis saat pendaftaran.
 
 ## Development tanpa Docker
 
@@ -97,7 +107,7 @@ go vet ./...
 TEST_DATABASE_URL='postgres://USER:PASSWORD@127.0.0.1:5432/ruang_usaha_test?sslmode=disable' go test -race ./...
 ```
 
-Integration test dilewati jika `TEST_DATABASE_URL` tidak diisi. Nama database wajib berakhiran `_test`; masing-masing test membuat schema acak yang dibersihkan setelah selesai. Pengujian meliputi isolasi tenant / role, alur stok, rollback, idempotensi, penjualan serentak, pembatalan, login, dan batas reset data testing.
+Integration test dilewati jika `TEST_DATABASE_URL` tidak diisi. Nama database wajib berakhiran `_test`; masing-masing test membuat schema acak yang dibersihkan setelah selesai. Pengujian meliputi isolasi tenant / role, alur stok, rollback, idempotensi, penjualan serentak, pembatalan, login, preservasi data saat migrasi, serta tidak adanya endpoint seed/reset untuk pengguna.
 
 ## Deployment dan penggunaan
 

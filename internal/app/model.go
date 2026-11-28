@@ -24,15 +24,15 @@ var Jakarta = func() *time.Location {
 }()
 
 type User struct {
-	ID, TenantID                              int64
-	Name, Email, Role, TenantName, Mode, CSRF string
-	MustChange                                bool
+	ID, TenantID                        int64
+	Name, Email, Role, TenantName, CSRF string
+	MustChange                          bool
 }
 type Tenant struct {
-	ID                       int64
-	Name, Mode, Email, Owner string
-	Active                   bool
-	Created                  time.Time
+	ID                 int64
+	Name, Email, Owner string
+	Active             bool
+	Created            time.Time
 }
 type Product struct {
 	ID                              int64
@@ -107,7 +107,7 @@ func operationName(s string) string {
 	case "cancel":
 		return "Pembatalan"
 	case "seed":
-		return "Data contoh"
+		return "Stok awal"
 	default:
 		return s
 	}

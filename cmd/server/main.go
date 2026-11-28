@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"flag"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -52,8 +53,20 @@ func run() error {
 	if command == "bootstrap" {
 		return (&app.Store{DB: db}).Bootstrap(ctx, os.Getenv("ADMIN_EMAIL"), os.Getenv("ADMIN_PASSWORD"))
 	}
+	if command == "seed-demo" {
+		flags := flag.NewFlagSet("seed-demo", flag.ContinueOnError)
+		tenantID := flags.Int64("tenant-id", 0, "ID UMKM tujuan")
+		name := flags.String("confirm-name", "", "Nama UMKM tujuan, persis seperti saat didaftarkan")
+		if e = flags.Parse(os.Args[2:]); e != nil {
+			return e
+		}
+		if *tenantID <= 0 || *name == "" || flags.NArg() != 0 {
+			return fmt.Errorf("gunakan seed-demo --tenant-id=ID --confirm-name=NAMA_UMKM")
+		}
+		return (&app.Store{DB: db}).SeedDemo(ctx, *tenantID, *name)
+	}
 	if command != "serve" {
-		return fmt.Errorf("perintah tersedia: serve, migrate, bootstrap")
+		return fmt.Errorf("perintah tersedia: serve, migrate, bootstrap, seed-demo")
 	}
 	if os.Getenv("AUTO_MIGRATE") == "true" {
 		if e = migrations.Run(ctx, db); e != nil {

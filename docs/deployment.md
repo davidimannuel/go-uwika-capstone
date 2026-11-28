@@ -27,14 +27,17 @@ Caddy mengurus sertifikat dan redirect HTTPS. Aplikasi production menggunakan co
 
 ```sh
 docker compose -f compose.yaml -f compose.production.yaml build
+docker compose -f compose.yaml -f compose.production.yaml stop app
 docker compose -f compose.yaml -f compose.production.yaml up -d --force-recreate migrate bootstrap app
 docker compose -f compose.yaml -f compose.production.yaml up -d caddy
 docker compose -f compose.yaml -f compose.production.yaml ps
 ```
 
+Aplikasi dihentikan sebelum migrasi agar binary lama tidak memakai kolom yang sudah dihapus. Migrasi `002_unify_umkm_flow.sql` menghapus klasifikasi UMKM; akun, produk, stok, dan transaksi tetap dipertahankan.
+
 Migrasi berjalan sebagai service sekali jalan dan harus berhasil sebelum aplikasi dijalankan. Migrasi bersifat forward-only; rollback versi aplikasi perlu kompatibel dengan schema terbaru. Untuk perubahan besar, siapkan maintenance dan rencana pemulihan. Update satu server dapat menimbulkan jeda singkat.
 
-Jangan menjalankan update / reset manual pada data operasional untuk mencoba fitur. Daftarkan UMKM testing untuk pengujian antarmuka; gunakan database `_test` untuk integration test.
+Untuk mencoba alur, admin dapat menyiapkan UMKM terpisah dengan data dummy. Semua UMKM memakai alur yang sama tanpa mode khusus. Gunakan database `_test` untuk integration test.
 
 ## Backup dan restore
 
@@ -50,7 +53,7 @@ Untuk restore, lebih aman mencoba pada VPS / database pemulihan terlebih dahulu:
 sh scripts/restore.sh backups/NAMA_FILE.dump
 ```
 
-Script meminta konfirmasi eksplisit karena mengganti database tujuan secara menyeluruh, menghentikan aplikasi, menjalankan restore dalam satu transaksi, dan menghapus session agar semua pengguna perlu masuk kembali. Jika restore gagal, aplikasi tetap berhenti; periksa error sebelum menyalakannya kembali. Reset tenant testing berbeda dari restore database: reset testing hanya menghapus data UMKM testing yang dipilih.
+Script meminta konfirmasi eksplisit karena mengganti database tujuan secara menyeluruh, menghentikan aplikasi, menjalankan restore dalam satu transaksi, dan menghapus session agar semua pengguna perlu masuk kembali. Jika restore gagal, aplikasi tetap berhenti; periksa error sebelum menyalakannya kembali. Aplikasi tidak menyediakan fitur reset data tenant.
 
 Jangan menghapus volume database sebagai bagian update. Backup dan session bukan bagian image aplikasi. File `.env` perlu dicadangkan secara aman terpisah karena tidak termasuk dump database.
 
