@@ -16,6 +16,57 @@ Setelah masuk sebagai pengelola, buka **Panduan penggunaan** di menu aplikasi at
 
 Materi panduan disimpan di `internal/app/templates/guide.html`, mencakup contoh harga per satuan, stok awal, pengolahan frozen menjadi matang, penjualan lunas, pemakaian pribadi, stok opname, pembatalan, laporan, dan pertanyaan umum. Mengubah isi panduan memerlukan build ulang aplikasi karena template ditanamkan ke binary Go.
 
+## Utility deployment (Docker / Podman)
+
+Gunakan `scripts/deploy.sh` untuk deploy pertama atau update. Script memakai kode checkout saat ini, otomatis memilih Docker yang siap atau Podman, dan tidak memasang/menyalakan engine sendiri. Prasyarat: engine sudah berjalan, provider Compose modern, serta `openssl` untuk perintah `init`.
+
+Jika `.env` belum ada:
+
+```sh
+sh scripts/deploy.sh init
+nano .env
+```
+
+`init` membuat password database dan admin acak, menyimpan `.env` dengan izin 600, dan tidak mencetak password. File `.env` yang sudah ada tidak ditimpa; lewati `init` jika Anda sudah memilikinya. Isi `ADMIN_EMAIL`; kredensial login admin tersedia di file `.env` tersebut.
+
+Untuk lokal menggunakan Podman:
+
+```sh
+CONTAINER_ENGINE=podman sh scripts/deploy.sh local
+```
+
+Buka `http://localhost:APP_PORT`, mengikuti nilai `.env` (default 8080; jika `APP_PORT=18080`, buka <http://localhost:18080>). Mode local hanya membuka port di localhost.
+
+Untuk VPS dengan Docker dan HTTPS:
+
+```sh
+CONTAINER_ENGINE=docker sh scripts/deploy.sh production
+```
+
+Isi `APP_DOMAIN` dan `ACME_EMAIL` lebih dahulu; arahkan hostname ke IP VPS dan buka port 80/443. Tidak perlu membeli domain untuk percobaan: hostname gratis seperti `app.IP-PUBLIK-VPS.sslip.io` dapat digunakan. Contoh penulisan: `app.203.0.113.10.sslip.io`; ganti `203.0.113.10` dengan IP publik VPS Anda yang sebenarnya. VPS NAT memerlukan pengaturan akses 80/443 atau proxy provider; konfigurasi production ini mengasumsikan kedua port tersebut dapat mencapai Caddy. Panduan lengkap ada di [deployment VPS](docs/deployment.md).
+
+Urutan script: validasi Compose → build image → validasi Caddy (production) → siapkan database → hentikan aplikasi → backup jika sudah ada tabel → migrasi → bootstrap admin → jalankan aplikasi → periksa `/healthz` → jalankan Caddy dan periksa HTTPS (production). Backup dibuat di `backups/`; volume database tetap dipakai. Jika build gagal, aplikasi lama belum dihentikan. Jika backup/migrasi gagal, aplikasi tetap berhenti untuk diperiksa. Tidak ada rollback otomatis atau penghapusan volume. Salin backup ke lokasi terpisah dari server.
+
+Untuk update berikutnya:
+
+```sh
+git pull --ff-only origin main
+CONTAINER_ENGINE=docker sh scripts/deploy.sh production
+# Lokal: CONTAINER_ENGINE=podman sh scripts/deploy.sh local
+```
+
+Perintah pendukung (ganti `production` dengan `local` untuk localhost):
+
+```sh
+sh scripts/deploy.sh status production
+sh scripts/deploy.sh logs production
+sh scripts/deploy.sh backup production
+sh scripts/deploy.sh stop production
+sh scripts/deploy.sh --help
+```
+
+Gunakan `CONTAINER_ENGINE=podman` atau `CONTAINER_ENGINE=docker` di depan setiap perintah bila ingin memilih engine secara eksplisit. `logs` mengikuti log sampai Ctrl+C; container tetap berjalan. `stop` menghentikan service tanpa menghapus data. Batas retry readiness default sekitar 120 detik per tahap; naikkan dengan `DEPLOY_TIMEOUT=300` bila perlu. Deployment yang bersamaan dari checkout yang sama ditolak lewat `.local/deploy.lock`; bila lock tertinggal setelah proses mati, pastikan PID di `.local/deploy.lock/pid` sudah tidak berjalan sebelum menghapus direktori lock tersebut.
+
 ## Menjalankan dengan Docker Compose
 
 Prasyarat: Docker Engine / Docker Desktop dan Docker Compose v2.24.4+.
@@ -73,7 +124,7 @@ podman compose stop
 podman compose start
 ```
 
-Untuk membangun ulang setelah perubahan source, jalankan `podman compose build`, `podman compose stop app`, lalu `podman compose up -d --force-recreate migrate bootstrap app`. Menghentikan aplikasi lebih dahulu diperlukan bila migrasi menghapus kolom yang masih dipakai versi lama. Data database tersimpan pada named volume dan tetap tersedia saat container diperbarui. Script backup / restore saat ini memakai perintah `docker compose`; untuk Podman, ganti pemanggilannya menjadi `podman compose` sebelum digunakan.
+Untuk membangun ulang setelah perubahan source, jalankan `podman compose build`, `podman compose stop app`, lalu `podman compose up -d --force-recreate migrate bootstrap app`. Menghentikan aplikasi lebih dahulu diperlukan bila migrasi menghapus kolom yang masih dipakai versi lama. Data database tersimpan pada named volume dan tetap tersedia saat container diperbarui. Backup melalui `sh scripts/deploy.sh backup local` atau `sh scripts/backup.sh local` mendukung Docker dan Podman. Script restore masih memakai Docker Compose; jika memakai Podman, sesuaikan pemanggilan engine pada script restore sebelum digunakan.
 
 ### Jika build Podman mengalami error DNS Alpine
 

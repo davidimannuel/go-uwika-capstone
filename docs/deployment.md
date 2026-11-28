@@ -1,6 +1,47 @@
 # Deployment VPS dengan Docker Compose
 
-## Persiapan
+## Deploy pertama dengan utility script
+
+Jalankan perintah berikut **di VPS**, setelah Git, Docker Engine, dan plugin Compose terpasang serta engine berjalan:
+
+```sh
+git clone https://github.com/davidimannuel/go-uwika-capstone.git
+cd go-uwika-capstone
+sh scripts/deploy.sh init
+nano .env
+```
+
+Jika `.env` sudah ada, lewati `init`. Script tersebut membuat password database/admin acak dan menyimpan file dengan izin 600; tidak ada password yang dicetak. Isi `ADMIN_EMAIL`, `APP_DOMAIN`, dan `ACME_EMAIL`. Simpan password dari `.env` untuk login admin pertama. Perubahan `.env` tidak mereset password akun yang sudah ada.
+
+Untuk mencoba tanpa membeli domain, pakai hostname berbasis IP dari [sslip.io](https://sslip.io/). Misalnya IP publik VPS Anda `203.0.113.10` (ini hanya contoh), isi:
+
+```dotenv
+APP_DOMAIN=app.203.0.113.10.sslip.io
+ACME_EMAIL=email-anda@example.com
+```
+
+Ganti IP dan email dengan nilai Anda. Hostname otomatis mengarah ke IP tersebut. Server harus dapat menerima koneksi publik pada port TCP 80/443 agar Caddy dapat mengurus sertifikat HTTPS. Untuk VPS NAT/IP bersama, konfirmasikan forwarding 80/443 atau proxy domain dari provider sebelum memakai konfigurasi ini. Mode local tidak dipakai untuk membuka akses publik.
+
+```sh
+CONTAINER_ENGINE=docker sh scripts/deploy.sh production
+```
+
+Utility memvalidasi Compose, build image, dan memvalidasi konfigurasi Caddy sebelum menghentikan aplikasi. Database disiapkan, lalu aplikasi dihentikan agar backup mencakup keadaan terakhir sebelum migrasi. Jika ada tabel, backup format custom dibuat ke `backups/` dengan izin 600. Selanjutnya migrasi dan bootstrap dijalankan satu per satu; hanya setelah keduanya berhasil aplikasi dimulai. Script memeriksa `/healthz` internal dan HTTPS publik dari container Caddy. Alamat aplikasi dicetak setelah pemeriksaan berhasil.
+
+Deployment pertama pada database kosong melewati backup. Deployment tidak menghapus named volume atau mengambil kode terbaru secara otomatis. Jika build gagal, aplikasi lama belum dihentikan. Jika backup, migrasi, atau bootstrap gagal, proses berhenti dan aplikasi tidak dimulai kembali secara otomatis. Jika pemeriksaan HTTPS gagal, aplikasi/Caddy mungkin sudah berjalan; periksa DNS, firewall, sertifikat, dan log Caddy. Tidak ada rollback otomatis.
+
+Untuk Podman, ganti `CONTAINER_ENGINE=docker` menjadi `CONTAINER_ENGINE=podman`. Tanpa variabel tersebut, script memilih Docker yang siap dahulu, lalu Podman. Provider Compose perlu mendukung `!reset` pada konfigurasi production. Script tidak menyalakan engine/Podman machine sendiri.
+
+```sh
+sh scripts/deploy.sh status production
+sh scripts/deploy.sh logs production
+sh scripts/deploy.sh backup production
+sh scripts/deploy.sh stop production
+```
+
+Untuk pemakaian lokal, gunakan `CONTAINER_ENGINE=podman sh scripts/deploy.sh local` dan akses localhost sesuai `APP_PORT`. Semua utility dapat dipanggil dari direktori mana saja menggunakan path script yang benar; file Compose dan `.env` tetap dicari di root repository.
+
+## Persiapan dan perintah manual
 
 Titik awal pengujian: Linux VPS 1 vCPU, RAM 2 GB, SSD 20 GB+. Sesuaikan setelah mengukur penggunaan. Gunakan Docker Engine dan Compose v2.24.4+ (`!reset` dipakai untuk meniadakan port development pada konfigurasi production).
 
@@ -21,17 +62,14 @@ Caddy mengurus sertifikat dan redirect HTTPS. Aplikasi production menggunakan co
 ## Update
 
 1. Jalankan test pada database khusus pengujian.
-2. Ambil backup sebelum update / migrasi.
-3. Ambil kode versi yang sudah diperiksa (gunakan tag / commit yang pasti).
-4. Jalankan:
+2. Ambil kode versi yang sudah diperiksa dan jalankan utility:
 
 ```sh
-docker compose -f compose.yaml -f compose.production.yaml build
-docker compose -f compose.yaml -f compose.production.yaml stop app
-docker compose -f compose.yaml -f compose.production.yaml up -d --force-recreate migrate bootstrap app
-docker compose -f compose.yaml -f compose.production.yaml up -d caddy
-docker compose -f compose.yaml -f compose.production.yaml ps
+git pull --ff-only origin main
+CONTAINER_ENGINE=docker sh scripts/deploy.sh production
 ```
+
+Utility membuat backup sebelum migrasi. Untuk mengganti versi secara terkontrol, checkout tag/commit yang diinginkan sebelum menjalankan script. Jangan menjalankan dua deployment sekaligus; lock `.local/deploy.lock` melindungi operasi deploy, stop, dan backup dari checkout yang sama. Bila lock tertinggal, periksa PID pada `.local/deploy.lock/pid` sebelum membersihkannya.
 
 Aplikasi dihentikan sebelum migrasi agar binary lama tidak memakai kolom yang sudah dihapus. Migrasi `002_unify_umkm_flow.sql` menghapus klasifikasi UMKM; akun, produk, stok, dan transaksi tetap dipertahankan. Migrasi `003_optional_password_change.sql` menghapus kewajiban ganti password awal; password dan sesi akun yang sudah ada tetap berlaku.
 
@@ -42,8 +80,10 @@ Untuk mencoba alur, admin dapat menyiapkan UMKM terpisah dengan data dummy. Semu
 ## Backup dan restore
 
 ```sh
-sh scripts/backup.sh
+CONTAINER_ENGINE=docker sh scripts/backup.sh production
 ```
+
+`backup.sh` adalah shortcut ke `deploy.sh backup` dan menerima argumen `local` atau `production` (default local). Mendukung pemilihan Docker/Podman lewat `CONTAINER_ENGINE`.
 
 Backup format custom PostgreSQL dibuat ke `backups/`, mencakup **seluruh UMKM, akun, dan data transaksi**. Jadwalkan harian melalui scheduler server. Salin hasilnya ke penyimpanan terpisah dari VPS, batasi akses, dan terapkan retensi sesuai kebutuhan (misalnya 14 backup harian). Backup lokal tetap bergantung pada disk VPS dan belum memenuhi kebutuhan pemulihan jika server hilang.
 

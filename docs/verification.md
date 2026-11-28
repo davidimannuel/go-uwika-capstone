@@ -56,3 +56,11 @@ Restore menggunakan script Compose, sertifikat HTTPS publik, dan pengiriman back
 ## Perubahan password opsional
 
 Alur akun baru, perubahan password mandiri, reset oleh admin, dan migrasi penanda lama diuji ulang dengan `go test -count=1 ./...` pada container Go Linux memakai database khusus `_test` di PostgreSQL yang sudah berjalan. Seluruh test lulus; `go vet ./...` dan render template juga lulus. Password lama dan sesi dipertahankan oleh migrasi. Database serta proses test dibersihkan tanpa menyalakan atau me-restart service pengguna.
+
+## Utility deployment
+
+- Syntax seluruh script diperiksa dengan `sh -n`; konfigurasi Compose local dan production diperiksa dengan `config --quiet` memakai `.env.example`.
+- `go test ./scripts` memakai engine Docker/Podman tiruan, tanpa daemon, port jaringan, atau database pengguna. Pengujian mencakup urutan backup sebelum migrasi, deployment baru, auto-detection Podman ketika Docker belum siap, backup shortcut, serta penghentian proses saat konfigurasi/build/database/backup/migrasi/bootstrap/readiness/HTTPS gagal.
+- `.env` yang sudah ada tidak ditimpa. Password hasil init tidak dicetak; `.env` dan backup memakai izin 600. Lock deployment dan backup parsial dibersihkan setelah kegagalan; lock milik operasi lain tidak dihapus.
+- `go test ./...` dan `go vet ./...` lulus. Integration test aplikasi yang membutuhkan `TEST_DATABASE_URL` dilewati pada verifikasi utility ini.
+- Script deployment tidak dijalankan terhadap service pengguna. Deployment pertama dan sertifikat HTTPS publik masih perlu diverifikasi pada VPS tujuan.
