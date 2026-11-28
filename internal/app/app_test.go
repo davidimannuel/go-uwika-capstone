@@ -1,0 +1,463 @@
+package app
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/stdlib"
+	"github.com/nurasacorner/operasional/migrations"
+)
+
+func TestTemplatesAndValidation(t *testing.T) {
+	if _, e := New(nil, false); e != nil {
+		t.Fatal(e)
+	}
+	for _, p := range []Product{{Name: "A", Kind: "frozen", Unit: "pack"}, {Name: "Bakso", Kind: "invalid", Unit: "pack"}, {Name: "Bakso", Kind: "frozen", Unit: "bad"}, {Name: "Bakso", Kind: "frozen", Unit: "pack", Price: -1}} {
+		if validateProduct(p) == nil {
+			t.Fatalf("accepted invalid product: %+v", p)
+		}
+	}
+}
+
+func testStore(t *testing.T) *Store {
+	t.Helper()
+	dsn := os.Getenv("TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("TEST_DATABASE_URL is not set; use a dedicated database ending in _test")
+	}
+	cfg, e := pgx.ParseConfig(dsn)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if !strings.HasSuffix(cfg.Database, "_test") {
+		t.Fatal("refusing integration test: database name must end in _test")
+	}
+	admin := sql.OpenDB(stdlib.GetConnector(*cfg))
+	t.Cleanup(func() { admin.Close() })
+	schema := "test_" + token()
+	if _, e = admin.Exec(`CREATE SCHEMA ` + schema); e != nil {
+		t.Fatal(e)
+	}
+	t.Cleanup(func() {
+		if _, e := admin.Exec(`DROP SCHEMA ` + schema + ` CASCADE`); e != nil {
+			t.Error(e)
+		}
+	})
+	cfg.RuntimeParams["search_path"] = schema
+	db := sql.OpenDB(stdlib.GetConnector(*cfg))
+	db.SetMaxOpenConns(12)
+	t.Cleanup(func() { db.Close() })
+	if e = migrations.Run(context.Background(), db); e != nil {
+		t.Fatal(e)
+	}
+	return &Store{db}
+}
+func tenant(t *testing.T, s *Store, name, mode string) int64 {
+	t.Helper()
+	if e := s.Register(context.Background(), name, mode, "Pengelola "+name, strings.ToLower(strings.ReplaceAll(name, " ", ""))+"@example.test", "password-test-1234"); e != nil {
+		t.Fatal(e)
+	}
+	var id int64
+	if e := s.DB.QueryRow(`SELECT id FROM tenants WHERE name=$1`, name).Scan(&id); e != nil {
+		t.Fatal(e)
+	}
+	return id
+}
+func product(t *testing.T, s *Store, tid int64, name, kind, unit string, price int64) Product {
+	t.Helper()
+	p := Product{Name: name, Kind: kind, Unit: unit, Price: price, Minimum: 5, Active: true}
+	if e := s.SaveProduct(context.Background(), tid, token(), p); e != nil {
+		t.Fatal(e)
+	}
+	ps, e := s.Products(context.Background(), tid)
+	if e != nil {
+		t.Fatal(e)
+	}
+	for _, v := range ps {
+		if v.Name == name && v.Kind == kind {
+			return v
+		}
+	}
+	t.Fatal("product not found")
+	return p
+}
+func addStock(t *testing.T, s *Store, tid int64, p Product, q int64) {
+	t.Helper()
+	if e := s.Stock(context.Background(), tid, StockInput{Kind: "receipt", Key: token(), ProductID: p.ID, Quantity: q}); e != nil {
+		t.Fatal(e)
+	}
+}
+func stockOf(t *testing.T, s *Store, tid, pid int64) int64 {
+	t.Helper()
+	var n int64
+	if e := s.DB.QueryRow(`SELECT stock FROM products WHERE tenant_id=$1 AND id=$2`, tid, pid).Scan(&n); e != nil {
+		t.Fatal(e)
+	}
+	return n
+}
+func assertStock(t *testing.T, s *Store, tid, pid, want int64) {
+	t.Helper()
+	if n := stockOf(t, s, tid, pid); n != want {
+		t.Fatalf("product %d: stock %d, want %d", pid, n, want)
+	}
+}
+func assertInput(t *testing.T, e error) {
+	t.Helper()
+	var input InputError
+	if !errors.As(e, &input) {
+		t.Fatalf("want input error, got %v", e)
+	}
+}
+
+func TestOperationalFlow(t *testing.T) {
+	s := testStore(t)
+	ctx := context.Background()
+	tid := tenant(t, s, "Nurasa", "live")
+	f := product(t, s, tid, "Pentol isi 25", "frozen", "pack", 32000)
+	c := product(t, s, tid, "Pentol Matang", "cooked", "pcs", 2000)
+	addStock(t, s, tid, f, 10)
+	if e := s.Stock(ctx, tid, StockInput{Kind: "conversion", Key: token(), ProductID: f.ID, TargetID: c.ID, Quantity: 2, Output: 50}); e != nil {
+		t.Fatal(e)
+	}
+	key := token()
+	if e := s.Sell(ctx, tid, key, "Pelanggan", "cash", 60000, []SaleItem{{ProductID: c.ID, Quantity: 30}}); e != nil {
+		t.Fatal(e)
+	}
+	if e := s.Sell(ctx, tid, key, "Pelanggan", "cash", 60000, []SaleItem{{ProductID: c.ID, Quantity: 30}}); e != nil {
+		t.Fatal(e)
+	}
+	if e := s.Stock(ctx, tid, StockInput{Kind: "expense", Key: token(), ProductID: c.ID, Quantity: 5, Reason: "Pemakaian pribadi", Note: "Konsumsi keluarga"}); e != nil {
+		t.Fatal(e)
+	}
+	assertStock(t, s, tid, f.ID, 8)
+	assertStock(t, s, tid, c.ID, 15)
+	from := time.Now().Add(-time.Hour)
+	to := time.Now().Add(time.Hour)
+	stats, e := s.Stats(ctx, tid, from, to)
+	if e != nil || stats.Revenue != 60000 || stats.Count != 1 {
+		t.Fatalf("stats %+v, %v", stats, e)
+	}
+	saleList, e := s.Sales(ctx, tid, from, to)
+	if e != nil || len(saleList) != 1 {
+		t.Fatalf("sales %v, %v", saleList, e)
+	}
+	sid := saleList[0].ID
+	if _, e = s.DB.Exec(`UPDATE products SET price=5000 WHERE tenant_id=$1 AND id=$2`, tid, c.ID); e != nil {
+		t.Fatal(e)
+	}
+	v, e := s.Sale(ctx, tid, sid)
+	if e != nil || v.Items[0].Price != 2000 {
+		t.Fatalf("price snapshot lost: %+v %v", v, e)
+	}
+	if e = s.Cancel(ctx, tid, sid, token(), "Salah catat, barang belum diserahkan"); e != nil {
+		t.Fatal(e)
+	}
+	assertStock(t, s, tid, c.ID, 45)
+	assertInput(t, s.Cancel(ctx, tid, sid, token(), "Mencoba dua kali"))
+	assertStock(t, s, tid, c.ID, 45)
+	stats, e = s.Stats(ctx, tid, from, to)
+	if e != nil || stats.Revenue != 0 || stats.Cancelled != 1 {
+		t.Fatalf("cancel stats %+v %v", stats, e)
+	}
+	if e = s.Stock(ctx, tid, StockInput{Kind: "opname", Key: token(), ProductID: c.ID, Quantity: 0, Note: "Stok fisik sudah habis"}); e != nil {
+		t.Fatal(e)
+	}
+	assertStock(t, s, tid, c.ID, 0)
+	movements, e := s.Movements(ctx, tid)
+	if e != nil || len(movements) != 7 {
+		t.Fatalf("ledger entries %d %v", len(movements), e)
+	}
+}
+
+func TestTenantIsolationAndRollback(t *testing.T) {
+	s := testStore(t)
+	ctx := context.Background()
+	a := tenant(t, s, "Usaha A", "live")
+	b := tenant(t, s, "Usaha B", "live")
+	pa := product(t, s, a, "Frozen A", "frozen", "pack", 10000)
+	pb := product(t, s, b, "Matang B", "cooked", "pcs", 2000)
+	addStock(t, s, a, pa, 10)
+	addStock(t, s, b, pb, 20)
+	assertInput(t, s.Sell(ctx, a, token(), "", "qris", 0, []SaleItem{{ProductID: pb.ID, Quantity: 2}}))
+	assertInput(t, s.Stock(ctx, a, StockInput{Kind: "receipt", Key: token(), ProductID: pb.ID, Quantity: 2}))
+	assertInput(t, s.Stock(ctx, a, StockInput{Kind: "conversion", Key: token(), ProductID: pa.ID, TargetID: pb.ID, Quantity: 2, Output: 50}))
+	assertStock(t, s, a, pa.ID, 10)
+	assertStock(t, s, b, pb.ID, 20)
+	if e := s.Sell(ctx, b, token(), "", "qris", 0, []SaleItem{{ProductID: pb.ID, Quantity: 1}}); e != nil {
+		t.Fatal(e)
+	}
+	var sid int64
+	s.DB.QueryRow(`SELECT id FROM sales WHERE tenant_id=$1`, b).Scan(&sid)
+	assertInput(t, s.Cancel(ctx, a, sid, token(), "Cross tenant"))
+	if _, e := s.Sale(ctx, a, sid); e == nil {
+		t.Fatal("cross-tenant sale leaked")
+	}
+	// Real database foreign keys reject a relationship across tenants too.
+	key := token()
+	if _, e := s.DB.Exec(`INSERT INTO operations(id,tenant_id,kind) VALUES($1,$2,'receipt')`, key, a); e != nil {
+		t.Fatal(e)
+	}
+	if _, e := s.DB.Exec(`INSERT INTO stock_movements(tenant_id,operation_id,product_id,delta,balance) VALUES($1,$2,$3,1,1)`, a, key, pb.ID); e == nil {
+		t.Fatal("cross-tenant foreign key accepted")
+	}
+	c := product(t, s, a, "Matang A", "cooked", "pcs", 1000)
+	addStock(t, s, a, c, 1)
+	assertInput(t, s.Sell(ctx, a, token(), "", "cash", 100000, []SaleItem{{ProductID: pa.ID, Quantity: 1}, {ProductID: c.ID, Quantity: 2}}))
+	assertStock(t, s, a, pa.ID, 10)
+	assertInput(t, s.Stock(ctx, a, StockInput{Kind: "conversion", Key: token(), ProductID: pa.ID, TargetID: c.ID, Quantity: 11, Output: 50}))
+	assertStock(t, s, a, c.ID, 1)
+	var failedSales int
+	s.DB.QueryRow(`SELECT count(*) FROM sales WHERE tenant_id=$1`, a).Scan(&failedSales)
+	if failedSales != 0 {
+		t.Fatal("failed sale persisted")
+	}
+}
+
+func TestConcurrentSalesAndIdempotency(t *testing.T) {
+	s := testStore(t)
+	tid := tenant(t, s, "Concurrent", "live")
+	p := product(t, s, tid, "Pentol", "cooked", "pcs", 2000)
+	addStock(t, s, tid, p, 5)
+	var mu sync.Mutex
+	success := 0
+	var wg sync.WaitGroup
+	for i := 0; i < 10; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			e := s.Sell(context.Background(), tid, token(), "", "qris", 0, []SaleItem{{ProductID: p.ID, Quantity: 1}})
+			mu.Lock()
+			defer mu.Unlock()
+			if e == nil {
+				success++
+			} else {
+				assertInput(t, e)
+			}
+		}()
+	}
+	wg.Wait()
+	if success != 5 {
+		t.Fatalf("got %d successful sales, want 5", success)
+	}
+	assertStock(t, s, tid, p.ID, 0)
+	addStock(t, s, tid, p, 5)
+	key := token()
+	for i := 0; i < 5; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if e := s.Sell(context.Background(), tid, key, "", "transfer", 0, []SaleItem{{ProductID: p.ID, Quantity: 1}}); e != nil {
+				t.Error(e)
+			}
+		}()
+	}
+	wg.Wait()
+	assertStock(t, s, tid, p.ID, 4)
+	var count int
+	s.DB.QueryRow(`SELECT count(*) FROM sales WHERE tenant_id=$1`, tid).Scan(&count)
+	if count != 6 {
+		t.Fatalf("duplicate sales persisted: %d", count)
+	}
+}
+
+func TestTestingDataGuard(t *testing.T) {
+	s := testStore(t)
+	ctx := context.Background()
+	live := tenant(t, s, "Nurasa Live", "live")
+	test := tenant(t, s, "Nurasa Test", "testing")
+	p := product(t, s, live, "Barang asli", "frozen", "pack", 13000)
+	addStock(t, s, live, p, 15)
+	assertInput(t, s.TestData(ctx, live, token(), "seed", ""))
+	assertInput(t, s.TestData(ctx, live, token(), "reset", "Nurasa Live"))
+	if e := s.TestData(ctx, test, token(), "seed", ""); e != nil {
+		t.Fatal(e)
+	}
+	ps, _ := s.Products(ctx, test)
+	if len(ps) != 6 {
+		t.Fatal("seed products missing")
+	}
+	assertInput(t, s.TestData(ctx, test, token(), "seed", ""))
+	assertInput(t, s.TestData(ctx, test, token(), "reset", "Salah nama"))
+	if e := s.TestData(ctx, test, token(), "reset", "Nurasa Test"); e != nil {
+		t.Fatal(e)
+	}
+	ps, _ = s.Products(ctx, test)
+	if len(ps) != 0 {
+		t.Fatal("reset did not clear test tenant")
+	}
+	assertStock(t, s, live, p.ID, 15)
+}
+
+func session(t *testing.T, s *Store, tid int64, super bool) (*http.Cookie, string) {
+	t.Helper()
+	var uid int64
+	q := `SELECT id FROM users WHERE tenant_id=$1`
+	args := []any{tid}
+	if super {
+		q = `SELECT id FROM users WHERE role='superadmin'`
+		args = nil
+	}
+	if e := s.DB.QueryRow(q, args...).Scan(&uid); e != nil {
+		t.Fatal(e)
+	}
+	s.DB.Exec(`UPDATE users SET must_change_password=false WHERE id=$1`, uid)
+	raw, csrf := token(), token()
+	if _, e := s.DB.Exec(`INSERT INTO sessions(token_hash,user_id,csrf,expires_at) VALUES($1,$2,$3,now()+interval '1 hour')`, digest(raw), uid, csrf); e != nil {
+		t.Fatal(e)
+	}
+	return &http.Cookie{Name: "nurasa_session", Value: raw}, csrf
+}
+func request(h http.Handler, method, path string, form url.Values, cookies ...*http.Cookie) *httptest.ResponseRecorder {
+	var body io.Reader
+	if form != nil {
+		body = strings.NewReader(form.Encode())
+	}
+	r := httptest.NewRequest(method, path, body)
+	if form != nil {
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	}
+	for _, c := range cookies {
+		r.AddCookie(c)
+	}
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	return w
+}
+
+func TestHTTPRolesFormsAndSessions(t *testing.T) {
+	s := testStore(t)
+	if e := s.Bootstrap(context.Background(), "admin@example.test", "superadmin-test-123"); e != nil {
+		t.Fatal(e)
+	}
+	tid := tenant(t, s, "HTTP Test", "testing")
+	live := tenant(t, s, "HTTP Live", "live")
+	if e := s.TestData(context.Background(), tid, token(), "seed", ""); e != nil {
+		t.Fatal(e)
+	}
+	a, e := New(s.DB, false)
+	if e != nil {
+		t.Fatal(e)
+	}
+	h := a.Handler()
+	owner, csrf := session(t, s, tid, false)
+	super, adminCSRF := session(t, s, 0, true)
+	for _, path := range []string{"/dashboard", "/products", "/products/new", "/stock", "/stock/action?type=receipt", "/stock/action?type=conversion", "/stock/action?type=expense", "/stock/action?type=opname", "/sales", "/sales/new", "/reports", "/reports/export", "/account", "/testing"} {
+		t.Run(path, func(t *testing.T) {
+			w := request(h, "GET", path, nil, owner)
+			if w.Code != 200 {
+				t.Fatalf("%s: %d %s", path, w.Code, w.Body.String())
+			}
+		})
+	}
+	for _, path := range []string{"/dashboard", "/products", "/stock", "/sales", "/reports", "/testing"} {
+		if w := request(h, "GET", path, nil, super); w.Code != 403 {
+			t.Fatalf("superadmin accessed business route %s: %d", path, w.Code)
+		}
+	}
+	if w := request(h, "GET", "/admin", nil, owner); w.Code != 403 {
+		t.Fatal("owner accessed admin")
+	}
+	if w := request(h, "GET", "/admin", nil, super); w.Code != 200 {
+		t.Fatalf("admin render failed: %s", w.Body.String())
+	}
+	if w := request(h, "POST", "/stock/action", url.Values{"type": {"receipt"}, "product_id": {"1"}, "quantity": {"1"}, "key": {token()}}, owner); w.Code != 403 {
+		t.Fatal("missing CSRF accepted")
+	}
+	psBefore, _ := s.Products(context.Background(), tid)
+	first := psBefore[0]
+	emptyOpname := url.Values{"csrf": {csrf}, "type": {"opname"}, "product_id": {fmt.Sprint(first.ID)}, "note": {"Jumlah belum diisi"}, "key": {token()}}
+	if w := request(h, "POST", "/stock/action", emptyOpname, owner); w.Code != 422 {
+		t.Fatalf("empty opname quantity accepted: %d", w.Code)
+	}
+	assertStock(t, s, tid, first.ID, first.Stock)
+	if w := request(h, "GET", "/products/999999/edit", nil, owner); w.Code != 404 {
+		t.Fatal("unknown product should return 404")
+	}
+	ps, _ := s.Products(context.Background(), tid)
+	p := ps[0]
+	bad := url.Values{"csrf": {csrf}, "type": {"expense"}, "product_id": {fmt.Sprint(p.ID)}, "quantity": {"1000"}, "reason": {"Pemakaian pribadi"}, "note": {"Tetap ada saat gagal"}, "key": {token()}}
+	if w := request(h, "POST", "/stock/action", bad, owner); w.Code != 422 || !strings.Contains(w.Body.String(), "Tetap ada saat gagal") {
+		t.Fatalf("form values lost: %d %s", w.Code, w.Body.String())
+	}
+	// Live tenant never has access to reset endpoints, even with valid session / CSRF.
+	liveCookie, liveCSRF := session(t, s, live, false)
+	w := request(h, "POST", "/testing", url.Values{"csrf": {liveCSRF}, "key": {token()}, "action": {"reset"}, "confirmation": {"HTTP Live"}}, liveCookie)
+	if w.Code != 403 {
+		t.Fatal("live tenant accessed testing reset")
+	}
+	// Disabling access immediately invalidates the existing database-backed session.
+	w = request(h, "POST", fmt.Sprintf("/admin/tenants/%d/toggle", tid), url.Values{"csrf": {adminCSRF}}, super)
+	if w.Code != 303 {
+		t.Fatalf("toggle failed: %d %s", w.Code, w.Body.String())
+	}
+	if w = request(h, "GET", "/dashboard", nil, owner); w.Code != 303 || w.Header().Get("Location") != "/login" {
+		t.Fatal("disabled tenant kept access")
+	}
+}
+
+func TestLoginAndPasswordLifecycle(t *testing.T) {
+	s := testStore(t)
+	tid := tenant(t, s, "Login User", "live")
+	a, _ := New(s.DB, false)
+	h := a.Handler()
+	w := request(h, "GET", "/login", nil)
+	if w.Code != 200 {
+		t.Fatalf("login page %s", w.Body.String())
+	}
+	var csrfCookie *http.Cookie
+	for _, c := range w.Result().Cookies() {
+		if c.Name == "nurasa_login" {
+			csrfCookie = c
+		}
+	}
+	if csrfCookie == nil {
+		t.Fatal("no login CSRF cookie")
+	}
+	form := url.Values{"csrf": {csrfCookie.Value}, "email": {"loginuser@example.test"}, "password": {"password-test-1234"}}
+	w = request(h, "POST", "/login", form, csrfCookie)
+	if w.Code != 303 {
+		t.Fatalf("login failed %d %s", w.Code, w.Body.String())
+	}
+	var auth *http.Cookie
+	for _, c := range w.Result().Cookies() {
+		if c.Name == "nurasa_session" {
+			auth = c
+		}
+	}
+	if auth == nil {
+		t.Fatal("missing auth cookie")
+	}
+	if w = request(h, "GET", "/dashboard", nil, auth); w.Header().Get("Location") != "/account" {
+		t.Fatal("initial password not forced")
+	}
+	var uid int64
+	s.DB.QueryRow(`SELECT id FROM users WHERE tenant_id=$1`, tid).Scan(&uid)
+	u := User{ID: uid}
+	assertInput(t, a.changePassword(context.Background(), u, "wrong", "new-password-1234", "new-password-1234"))
+	if e := a.changePassword(context.Background(), u, "password-test-1234", "new-password-1234", "new-password-1234"); e != nil {
+		t.Fatal(e)
+	}
+	if w = request(h, "GET", "/dashboard", nil, auth); w.Header().Get("Location") != "/login" {
+		t.Fatal("old session not revoked")
+	}
+	if e := s.ResetPassword(context.Background(), tid, "reset-password-1234"); e != nil {
+		t.Fatal(e)
+	}
+	var must bool
+	s.DB.QueryRow(`SELECT must_change_password FROM users WHERE id=$1`, uid).Scan(&must)
+	if !must {
+		t.Fatal("reset password not forced")
+	}
+}

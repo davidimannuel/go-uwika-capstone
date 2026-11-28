@@ -1,0 +1,29 @@
+services:
+  app:
+    ports: !reset []
+    environment:
+      APP_ENV: production
+  caddy:
+    image: docker.io/library/caddy:2-alpine
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:?Isi APP_DOMAIN di .env}
+      ACME_EMAIL: ${ACME_EMAIL:?Isi ACME_EMAIL di .env}
+    ports:
+      - 80:80
+      - 443:443
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      app:
+        condition: service_healthy
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+volumes:
+  caddy_data:
+  caddy_config:

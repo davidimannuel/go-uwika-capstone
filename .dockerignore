@@ -1,0 +1,7 @@
+.git
+.local
+.env
+.env.*
+backups
+bin
+*.log
