@@ -47,7 +47,7 @@ func (s *Store) Bootstrap(ctx context.Context, email, password string) error {
 	if e != nil {
 		return e
 	}
-	_, e = s.DB.ExecContext(ctx, `INSERT INTO users(name,email,password_hash,role,must_change_password) VALUES('Super Admin',$1,$2,'superadmin',false) ON CONFLICT DO NOTHING`, strings.ToLower(strings.TrimSpace(email)), string(hash))
+	_, e = s.DB.ExecContext(ctx, `INSERT INTO users(name,email,password_hash,role) VALUES('Super Admin',$1,$2,'superadmin') ON CONFLICT DO NOTHING`, strings.ToLower(strings.TrimSpace(email)), string(hash))
 	return e
 }
 func (s *Store) Tenants(ctx context.Context) ([]Tenant, error) {
@@ -127,7 +127,7 @@ func (s *Store) ResetPassword(ctx context.Context, id int64, password string) er
 	}
 	defer tx.Rollback()
 	var uid int64
-	if e = tx.QueryRowContext(ctx, `UPDATE users SET password_hash=$1,must_change_password=true WHERE tenant_id=$2 AND role='owner' RETURNING id`, string(h), id).Scan(&uid); errors.Is(e, sql.ErrNoRows) {
+	if e = tx.QueryRowContext(ctx, `UPDATE users SET password_hash=$1 WHERE tenant_id=$2 AND role='owner' RETURNING id`, string(h), id).Scan(&uid); errors.Is(e, sql.ErrNoRows) {
 		return invalid("Akun UMKM tidak ditemukan.")
 	}
 	if e != nil {

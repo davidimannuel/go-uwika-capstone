@@ -39,7 +39,7 @@ func (a *App) current(r *http.Request) (User, error) {
 	if e != nil {
 		return u, e
 	}
-	e = a.Store.DB.QueryRowContext(r.Context(), `SELECT u.id,COALESCE(u.tenant_id,0),u.name,u.email,u.role,u.must_change_password,COALESCE(t.name,''),s.csrf FROM sessions s JOIN users u ON u.id=s.user_id LEFT JOIN tenants t ON t.id=u.tenant_id WHERE s.token_hash=$1 AND s.expires_at>now() AND (u.role='superadmin' OR t.active)`, digest(c.Value)).Scan(&u.ID, &u.TenantID, &u.Name, &u.Email, &u.Role, &u.MustChange, &u.TenantName, &u.CSRF)
+	e = a.Store.DB.QueryRowContext(r.Context(), `SELECT u.id,COALESCE(u.tenant_id,0),u.name,u.email,u.role,COALESCE(t.name,''),s.csrf FROM sessions s JOIN users u ON u.id=s.user_id LEFT JOIN tenants t ON t.id=u.tenant_id WHERE s.token_hash=$1 AND s.expires_at>now() AND (u.role='superadmin' OR t.active)`, digest(c.Value)).Scan(&u.ID, &u.TenantID, &u.Name, &u.Email, &u.Role, &u.TenantName, &u.CSRF)
 	return u, e
 }
 func (a *App) login(w http.ResponseWriter, r *http.Request) {
@@ -147,10 +147,6 @@ func (a *App) require(role string, h func(http.ResponseWriter, *http.Request, Us
 				return
 			}
 		}
-		if u.MustChange && r.URL.Path != "/account" && r.URL.Path != "/logout" {
-			http.Redirect(w, r, "/account", 303)
-			return
-		}
 		h(w, r, u)
 	}
 }
@@ -191,7 +187,7 @@ func (a *App) changePassword(ctx context.Context, u User, current, password, con
 		return e
 	}
 	defer tx.Rollback()
-	if _, e = tx.ExecContext(ctx, `UPDATE users SET password_hash=$1,must_change_password=false WHERE id=$2`, string(hash), u.ID); e != nil {
+	if _, e = tx.ExecContext(ctx, `UPDATE users SET password_hash=$1 WHERE id=$2`, string(hash), u.ID); e != nil {
 		return e
 	}
 	if _, e = tx.ExecContext(ctx, `DELETE FROM sessions WHERE user_id=$1`, u.ID); e != nil {

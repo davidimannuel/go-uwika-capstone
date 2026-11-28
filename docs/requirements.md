@@ -10,6 +10,8 @@ Semua UMKM memakai satu alur tanpa jenis testing/operasional. Admin menentukan s
 
 Data dummy dapat disiapkan oleh pengelola deployment melalui CLI `seed-demo` untuk UMKM yang ditentukan dengan ID dan konfirmasi nama. Perintah hanya berjalan ketika produk masih kosong. Hak akses web super admin tetap terbatas pada pendaftaran dan akun. Migrasi 002 menghapus kolom klasifikasi lama tanpa menghapus akun, produk, stok, transaksi, atau session.
 
+Password awal dari admin bisa langsung dipakai tanpa kewajiban menggantinya, termasuk setelah reset oleh admin. Pengelola dapat mengganti password kapan saja melalui Keamanan akun. Migrasi 003 menghapus penanda wajib ganti password tanpa mengubah password, session, atau data bisnis. Perubahan password (mandiri maupun oleh admin) tetap mencabut seluruh sesi akun tersebut.
+
 ## Produk dan persediaan
 
 - Setiap ukuran pack adalah varian tersendiri. Nama sama dapat memiliki isi pack berbeda.

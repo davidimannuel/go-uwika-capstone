@@ -27,7 +27,7 @@ docker compose up -d --build
 docker compose logs -f app
 ```
 
-Buka <http://localhost:8080>, masuk menggunakan akun super admin dari `.env`, dan daftarkan UMKM. Akun UMKM wajib mengganti password sementara saat pertama masuk. Tidak ada password default atau data usaha yang dimasukkan otomatis.
+Buka <http://localhost:8080>, masuk menggunakan akun super admin dari `.env`, dan daftarkan UMKM. Akun UMKM bisa langsung digunakan setelah masuk. Pengelola dapat mengganti password kapan saja melalui Keamanan akun; perubahan ini opsional. Tidak ada password default atau data usaha yang dimasukkan otomatis.
 
 Port lokal dapat diganti melalui `APP_PORT` di `.env`, misalnya `APP_PORT=18080` lalu buka <http://localhost:18080>.
 

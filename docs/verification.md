@@ -11,9 +11,9 @@ Tanggal: 28 November 2026 (WIB).
 - Sepuluh penjualan serentak terhadap stok 5 hanya menyelesaikan 5 penjualan. Pengiriman kunci transaksi yang sama berulang kali hanya mengurangi stok sekali.
 - Pembatalan hanya membalik stok sekali dan mengecualikan transaksi dari omzet.
 - Query, mutasi, dan foreign key lintas tenant ditolak. Super admin ditolak dari halaman bisnis; pengelola ditolak dari administrasi.
-- Migrasi dari klasifikasi lama mempertahankan dua UMKM, akun, stok, penjualan, dan sesi login. Pendaftaran baru berhasil tanpa field jenis UMKM.
+- Migrasi dari klasifikasi lama dan penanda wajib ganti password mempertahankan dua UMKM, hash password akun, stok, penjualan, dan sesi login. Pendaftaran baru berhasil tanpa field jenis UMKM.
 - Data awal hanya disiapkan melalui CLI untuk UMKM kosong dengan konfirmasi nama yang benar. Endpoint seed/reset pengguna tidak tersedia. Menonaktifkan UMKM mencabut sesi yang sudah masuk.
-- Login, CSRF, kewajiban mengganti password awal, pencabutan session setelah password berubah, serta validasi stok opname kosong.
+- Login, CSRF, akses langsung akun baru tanpa kewajiban ganti password, perubahan password opsional, pencabutan session setelah password berubah atau direset admin, serta validasi stok opname kosong.
 - Pemeriksaan syntax JavaScript dan shell backup / restore.
 - `docker compose config --quiet` untuk development dan production, menggunakan CLI Compose 5.8.1 tanpa Engine. Konfigurasi production tidak mempublikasikan port database atau aplikasi; hanya Caddy membuka 80/443.
 
@@ -52,3 +52,7 @@ Pengujian lanjutan menggunakan Podman 6.1.4 dan provider Docker Compose 5.6.0 pa
 ## Belum diverifikasi pada infrastruktur deployment
 
 Restore menggunakan script Compose, sertifikat HTTPS publik, dan pengiriman backup ke penyimpanan luar belum dijalankan. Jalankan pemeriksaan deployment dan percobaan restore pada VPS / database terpisah sebelum memakai data usaha sebenarnya.
+
+## Perubahan password opsional
+
+Alur akun baru, perubahan password mandiri, reset oleh admin, dan migrasi penanda lama diuji ulang dengan `go test -count=1 ./...` pada container Go Linux memakai database khusus `_test` di PostgreSQL yang sudah berjalan. Seluruh test lulus; `go vet ./...` dan render template juga lulus. Password lama dan sesi dipertahankan oleh migrasi. Database serta proses test dibersihkan tanpa menyalakan atau me-restart service pengguna.

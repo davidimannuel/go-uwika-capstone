@@ -33,7 +33,7 @@ docker compose -f compose.yaml -f compose.production.yaml up -d caddy
 docker compose -f compose.yaml -f compose.production.yaml ps
 ```
 
-Aplikasi dihentikan sebelum migrasi agar binary lama tidak memakai kolom yang sudah dihapus. Migrasi `002_unify_umkm_flow.sql` menghapus klasifikasi UMKM; akun, produk, stok, dan transaksi tetap dipertahankan.
+Aplikasi dihentikan sebelum migrasi agar binary lama tidak memakai kolom yang sudah dihapus. Migrasi `002_unify_umkm_flow.sql` menghapus klasifikasi UMKM; akun, produk, stok, dan transaksi tetap dipertahankan. Migrasi `003_optional_password_change.sql` menghapus kewajiban ganti password awal; password dan sesi akun yang sudah ada tetap berlaku.
 
 Migrasi berjalan sebagai service sekali jalan dan harus berhasil sebelum aplikasi dijalankan. Migrasi bersifat forward-only; rollback versi aplikasi perlu kompatibel dengan schema terbaru. Untuk perubahan besar, siapkan maintenance dan rencana pemulihan. Update satu server dapat menimbulkan jeda singkat.
 

@@ -312,14 +312,21 @@ func TestMigrationPreservesExistingUMKM(t *testing.T) {
 		t.Fatal(e)
 	}
 	cookie, _ := session(t, s, first, false)
-	// Reconstruct the previous tenant metadata, then apply only the new migration.
+	// Reconstruct legacy metadata, then apply both compatibility migrations.
 	if _, e := s.DB.Exec(`ALTER TABLE tenants ADD COLUMN mode text NOT NULL DEFAULT 'live' CHECK (mode IN ('testing','live'))`); e != nil {
 		t.Fatal(e)
 	}
 	if _, e := s.DB.Exec(`UPDATE tenants SET mode='testing' WHERE id=$1`, first); e != nil {
 		t.Fatal(e)
 	}
-	if _, e := s.DB.Exec(`DELETE FROM schema_migrations WHERE name='002_unify_umkm_flow.sql'`); e != nil {
+	if _, e := s.DB.Exec(`ALTER TABLE users ADD COLUMN must_change_password boolean NOT NULL DEFAULT true`); e != nil {
+		t.Fatal(e)
+	}
+	var oldHash string
+	if e := s.DB.QueryRow(`SELECT password_hash FROM users WHERE tenant_id=$1`, first).Scan(&oldHash); e != nil {
+		t.Fatal(e)
+	}
+	if _, e := s.DB.Exec(`DELETE FROM schema_migrations WHERE name IN ('002_unify_umkm_flow.sql','003_optional_password_change.sql')`); e != nil {
 		t.Fatal(e)
 	}
 	if e := migrations.Run(ctx, s.DB); e != nil {
@@ -331,6 +338,14 @@ func TestMigrationPreservesExistingUMKM(t *testing.T) {
 	var hasMode bool
 	if e := s.DB.QueryRow(`SELECT EXISTS(SELECT FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='tenants' AND column_name='mode')`).Scan(&hasMode); e != nil || hasMode {
 		t.Fatalf("legacy classification still present: %v", e)
+	}
+	var hasPasswordFlag bool
+	if e := s.DB.QueryRow(`SELECT EXISTS(SELECT FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='users' AND column_name='must_change_password')`).Scan(&hasPasswordFlag); e != nil || hasPasswordFlag {
+		t.Fatalf("legacy password requirement still present: %v", e)
+	}
+	var preservedHash string
+	if e := s.DB.QueryRow(`SELECT password_hash FROM users WHERE tenant_id=$1`, first).Scan(&preservedHash); e != nil || preservedHash != oldHash {
+		t.Fatalf("password changed during migration: %v", e)
 	}
 	list, e := s.Tenants(ctx)
 	if e != nil || len(list) != 2 {
@@ -366,7 +381,6 @@ func session(t *testing.T, s *Store, tid int64, super bool) (*http.Cookie, strin
 	if e := s.DB.QueryRow(q, args...).Scan(&uid); e != nil {
 		t.Fatal(e)
 	}
-	s.DB.Exec(`UPDATE users SET must_change_password=false WHERE id=$1`, uid)
 	raw, csrf := token(), token()
 	if _, e := s.DB.Exec(`INSERT INTO sessions(token_hash,user_id,csrf,expires_at) VALUES($1,$2,$3,now()+interval '1 hour')`, digest(raw), uid, csrf); e != nil {
 		t.Fatal(e)
@@ -491,52 +505,70 @@ func TestLoginAndPasswordLifecycle(t *testing.T) {
 	tid := tenant(t, s, "Login User")
 	a, _ := New(s.DB, false)
 	h := a.Handler()
-	w := request(h, "GET", "/login", nil)
-	if w.Code != 200 {
-		t.Fatalf("login page %s", w.Body.String())
-	}
-	var csrfCookie *http.Cookie
-	for _, c := range w.Result().Cookies() {
-		if c.Name == "nurasa_login" {
-			csrfCookie = c
+	login := func(password string) *http.Cookie {
+		t.Helper()
+		w := request(h, "GET", "/login", nil)
+		if w.Code != 200 {
+			t.Fatalf("login page %d", w.Code)
 		}
-	}
-	if csrfCookie == nil {
-		t.Fatal("no login CSRF cookie")
-	}
-	form := url.Values{"csrf": {csrfCookie.Value}, "email": {"loginuser@example.test"}, "password": {"password-test-1234"}}
-	w = request(h, "POST", "/login", form, csrfCookie)
-	if w.Code != 303 {
-		t.Fatalf("login failed %d %s", w.Code, w.Body.String())
-	}
-	var auth *http.Cookie
-	for _, c := range w.Result().Cookies() {
-		if c.Name == "nurasa_session" {
-			auth = c
+		var csrfCookie *http.Cookie
+		for _, c := range w.Result().Cookies() {
+			if c.Name == "nurasa_login" {
+				csrfCookie = c
+			}
 		}
-	}
-	if auth == nil {
+		if csrfCookie == nil {
+			t.Fatal("missing login CSRF cookie")
+		}
+		form := url.Values{"csrf": {csrfCookie.Value}, "email": {"loginuser@example.test"}, "password": {password}}
+		w = request(h, "POST", "/login", form, csrfCookie)
+		if w.Code != 303 {
+			t.Fatalf("login failed %d %s", w.Code, w.Body.String())
+		}
+		for _, c := range w.Result().Cookies() {
+			if c.Name == "nurasa_session" {
+				return c
+			}
+		}
 		t.Fatal("missing auth cookie")
+		return nil
 	}
-	if w = request(h, "GET", "/dashboard", nil, auth); w.Header().Get("Location") != "/account" {
-		t.Fatal("initial password not forced")
+	auth := login("password-test-1234")
+	for _, path := range []string{"/dashboard", "/products", "/guide", "/account"} {
+		if w := request(h, "GET", path, nil, auth); w.Code != 200 {
+			t.Fatalf("new owner cannot directly access %s: %d", path, w.Code)
+		}
 	}
-	var uid int64
-	s.DB.QueryRow(`SELECT id FROM users WHERE tenant_id=$1`, tid).Scan(&uid)
-	u := User{ID: uid}
-	assertInput(t, a.changePassword(context.Background(), u, "wrong", "new-password-1234", "new-password-1234"))
-	if e := a.changePassword(context.Background(), u, "password-test-1234", "new-password-1234", "new-password-1234"); e != nil {
+	if w := request(h, "GET", "/", nil, auth); w.Header().Get("Location") != "/dashboard" {
+		t.Fatal("new owner should go to dashboard")
+	}
+	var csrf string
+	if e := s.DB.QueryRow(`SELECT csrf FROM sessions WHERE token_hash=$1`, digest(auth.Value)).Scan(&csrf); e != nil {
 		t.Fatal(e)
 	}
-	if w = request(h, "GET", "/dashboard", nil, auth); w.Header().Get("Location") != "/login" {
+	form := url.Values{"csrf": {csrf}, "current": {"wrong"}, "password": {"new-password-1234"}, "confirm": {"new-password-1234"}}
+	if w := request(h, "POST", "/account", form, auth); w.Code != 422 {
+		t.Fatalf("wrong current password accepted: %d", w.Code)
+	}
+	form.Set("current", "password-test-1234")
+	if w := request(h, "POST", "/account", form, auth); w.Code != 303 {
+		t.Fatalf("optional password change failed: %d %s", w.Code, w.Body.String())
+	}
+	if w := request(h, "GET", "/dashboard", nil, auth); w.Header().Get("Location") != "/login" {
 		t.Fatal("old session not revoked")
+	}
+	changed := login("new-password-1234")
+	if w := request(h, "GET", "/dashboard", nil, changed); w.Code != 200 {
+		t.Fatal("changed password cannot access dashboard")
 	}
 	if e := s.ResetPassword(context.Background(), tid, "reset-password-1234"); e != nil {
 		t.Fatal(e)
 	}
-	var must bool
-	s.DB.QueryRow(`SELECT must_change_password FROM users WHERE id=$1`, uid).Scan(&must)
-	if !must {
-		t.Fatal("reset password not forced")
+	if w := request(h, "GET", "/dashboard", nil, changed); w.Header().Get("Location") != "/login" {
+		t.Fatal("admin reset did not revoke session")
+	}
+	reset := login("reset-password-1234")
+	if w := request(h, "GET", "/dashboard", nil, reset); w.Code != 200 {
+		t.Fatalf("admin reset still forces password change: %d", w.Code)
 	}
 }

@@ -26,7 +26,6 @@ var Jakarta = func() *time.Location {
 type User struct {
 	ID, TenantID                        int64
 	Name, Email, Role, TenantName, CSRF string
-	MustChange                          bool
 }
 type Tenant struct {
 	ID                 int64
