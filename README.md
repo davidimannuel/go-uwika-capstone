@@ -69,6 +69,12 @@ podman compose start
 
 Untuk membangun ulang setelah perubahan source, gunakan `podman compose up -d --build`. Data database tersimpan pada named volume dan tetap tersedia saat container diperbarui. Script backup / restore saat ini memakai perintah `docker compose`; untuk Podman, ganti pemanggilannya menjadi `podman compose` sebelum digunakan.
 
+### Jika build Podman mengalami error DNS Alpine
+
+Pesan `Executing external compose provider` merupakan informasi tentang provider yang dipakai. Error `DNS: transient error` saat mengambil `APKINDEX.tar.gz` berarti indeks paket tidak dapat diakses; pesan lanjutan `no such package` tidak menunjukkan bahwa nama paketnya salah.
+
+Runtime image proyek ini menyalin CA bundle dari image builder, sementara zona waktu ditanamkan melalui `time/tzdata` dalam binary Go. Tahap runtime tidak membutuhkan `apk add`. Setelah memperbarui source, jalankan kembali `podman compose up -d --build`. Build pertama tetap memerlukan koneksi untuk mengunduh image dan dependensi Go; perbaikan ini menghilangkan kebutuhan akses repository APK pada tahap runtime.
+
 ## Development tanpa Docker
 
 Prasyarat: Go sesuai `go.mod` dan PostgreSQL 17+. Buat database development terpisah.

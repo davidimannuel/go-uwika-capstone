@@ -33,6 +33,16 @@ Preview menggunakan database lokal khusus dengan seluruh data ilustrasi berlabel
 
 ![Halaman penjualan HP](screenshots/sale-mobile.jpg)
 
+## Verifikasi runtime Podman
+
+Pengujian lanjutan menggunakan Podman 6.1.4 dan provider Docker Compose 5.6.0 pada macOS:
+
+- Build image berhasil setelah menghilangkan unduhan APK pada tahap runtime. CA bundle disalin dari image builder; data zona waktu sudah ditanamkan pada binary Go.
+- Image runtime memiliki CA bundle dan menggunakan pengguna non-root, tanpa paket zona waktu sistem.
+- Startup diuji memakai project Compose dan volume sementara yang terpisah dari data pengguna, dengan kredensial acak khusus pengujian.
+- PostgreSQL sehat, migrasi serta bootstrap selesai dengan exit code 0, dan aplikasi berjalan.
+- Endpoint `/healthz` mengembalikan HTTP 200 dengan isi `ok`; halaman `/login` juga mengembalikan HTTP 200.
+
 ## Belum diverifikasi pada infrastruktur deployment
 
-Docker Engine tidak tersedia pada mesin pengerjaan. Build image, startup seluruh container, restore menggunakan script Compose, sertifikat HTTPS publik, dan pengiriman backup ke penyimpanan luar belum dijalankan. Validasi konfigurasi Compose tidak menggantikan pengujian runtime ini. Jalankan pemeriksaan deployment dan percobaan restore pada VPS / database terpisah sebelum memakai data usaha sebenarnya.
+Restore menggunakan script Compose, sertifikat HTTPS publik, dan pengiriman backup ke penyimpanan luar belum dijalankan. Jalankan pemeriksaan deployment dan percobaan restore pada VPS / database terpisah sebelum memakai data usaha sebenarnya.
